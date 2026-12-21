@@ -62,6 +62,7 @@ function installedSkills(from) {
 }
 
 (async function () {
+  if (has('--versione')) { console.log(C.VERSION); return; }
   if (has('--piano')) {
     var v = vaultDir(), P = C.restorePlan(loadLedger(v));
     var abs = function (x) { if (x.dir) x.percorso = path.resolve(v, x.dir); if (x.path) x.percorso = path.resolve(v, x.path); return x; };
@@ -74,6 +75,7 @@ function installedSkills(from) {
     var v2 = vaultDir(), L = loadLedger(v2);
     var inst = installedSkills(arg('--da'));
     var R = await C.verifySkills(L, inst);
+    C.stampRoutine(L, 'ripristino', C.VERSION);
     saveLedger(v2, L);
     console.log(JSON.stringify({ installateNellAccount: inst.map(function (s) { return s.name; }), esito: R }, null, 1));
     return;
@@ -96,6 +98,7 @@ function installedSkills(from) {
     if (!L4.items[id4]) die('elemento sconosciuto: ' + id4);
     if (link && !/^https:\/\/claude\.ai\//.test(link)) die('il link deve cominciare con https://claude.ai/');
     var r = C.markRestored(L4, id4, link ? { linkPersonale: link } : null);
+    C.stampRoutine(L4, 'ripristino', C.VERSION);
     saveLedger(v4, L4);
     console.log(JSON.stringify({ id: id4, stato: r.stato, linkPersonale: r.linkPersonale || '' }));
     return;

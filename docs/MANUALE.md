@@ -2,7 +2,7 @@
 
 Scrinium custodisce in un archivio tuo, il vault privato `scrinium-vault`, ciò che produci con Claude nell'account d'ateneo, e ti aiuta a ricrearlo nell'account personale. Il vault è fatto di file semplici: Markdown, JSON e le cartelle delle skill, leggibili anche con Obsidian.
 
-Questa è la versione della **fase 3**: oltre all'importazione, all'archivio e alla **raccolta** automatica dall'account d'ateneo, c'è il **ripristino** nell'account personale.
+Questa è la versione della **fase 4**: archivio, **raccolta** dall'account d'ateneo, **ripristino** nell'account personale e, in più, il **banco di prova** delle skill, i preset per **LM Studio**, la **libreria** di prompt e istruzioni e il **ponte con Obsidian** (e quindi con Socius).
 
 ## Per cominciare
 
@@ -61,6 +61,35 @@ La sezione **Ripristino** della console mostra in ogni momento che cosa resta da
 Il messaggio **Solo verifica** fa il controllo senza portare nulla.
 
 Le due skill vanno usate in una conversazione su **claude.ai**, nel browser o nell'app: lì Claude lavora in un ambiente Linux con gli strumenti che servono (Git, Node, Python). In una sessione locale dell'app desktop su Windows mancano, e l'app avvisa di non trovare Git Bash: in quel caso la skill si ferma e chiede di ripetere la richiesta su claude.ai.
+
+## Aggiornamenti e versioni
+
+L'app si aggiorna da sola: controlla all'apertura, quando torni sulla sua finestra e ogni mezz'ora; se c'è una versione nuova compare in basso a sinistra **Versione nuova: ricarica**. Nella finestra delle informazioni (il numero di versione in basso a sinistra) c'è **Controlla aggiornamenti**.
+
+Le due skill installate negli account non si aggiornano da sole. Ogni volta che lavorano scrivono nel vault la propria versione: se è più vecchia di quella dell'app, il **Quadro** te lo dice e ti porta alla sezione da cui riscaricarla. Nell'account, in Plugins, sostituisci la skill con il nuovo ZIP.
+
+## Banco di prova
+
+Serve a vedere se una modifica a una skill migliora o peggiora la resa, prima di affidarle testi veri.
+
+1. Scegli il **motore**: **LM Studio** sul PC (nulla esce dal computer; in LM Studio, sezione Developer, avvia il server locale e attiva «Enable CORS»), oppure l'**API di Anthropic** con una tua chiave (il testo va ad Anthropic). Le impostazioni restano nel browser.
+2. Scegli la skill e crea uno o più **casi**: un titolo, il testo da dare alla skill (con le indicazioni che daresti a Claude, per esempio il profilo dell'humaniser) e che cosa ti aspetti.
+3. **Esegui** un caso o tutti. Ogni esito resta nel vault con la versione della skill (l'impronta), il motore, il numero di parole e, se la skill lo riporta, il **Marker Score** prima e dopo.
+4. Quando la skill cambia, riesegui gli stessi casi e **confronta** due esiti affiancati.
+
+Il modello riceve come istruzioni il `SKILL.md` e i riferimenti testuali della skill; gli script restano fuori, perché qui il modello non esegue codice. Una skill che produce file (per esempio un `.docx`) qui risponde con il solo testo.
+
+## Preset per LM Studio
+
+Nella scheda di ogni skill, **Preset per LM Studio** scarica un file `.preset.json` con le istruzioni della skill come prompt di sistema. In LM Studio: menu dei preset › **Import** › dal file. Così usi le tue skill anche con il modello locale, senza rete. Se la skill è molto lunga, i riferimenti più grandi vengono accorciati e Scrinium te lo dice.
+
+## Libreria
+
+Prompt e istruzioni di progetto che funzionano, in un posto solo, da copiare nell'uno o nell'altro account. **Nuova voce** crea una voce con titolo, tipo ed etichette; la ricerca guarda titoli, etichette e testo. **Importa le istruzioni dei progetti** aggiunge le istruzioni di tutti i progetti del vault che non sono ancora in libreria.
+
+## Ponte con Obsidian e Socius
+
+**Ponte Obsidian** copia nel tuo vault di Obsidian, dentro la cartella `Scrinium/`, le sintesi settimanali, i verbali delle raccolte, istruzioni e memoria dei progetti, la libreria e, se lo scegli, le conversazioni complete. Ogni nota ha le etichette `scrinium` e il tipo; a ogni esportazione si aggiornano solo le note cambiate, e fuori da `Scrinium/` non si tocca nulla. In **Socius › Fonti** aggiungi la cartella `Scrinium` del vault di Obsidian: sintesi e istruzioni entrano nella memoria dell'opera e nella ricerca di Socius.
 
 ## Esclusioni
 
@@ -124,6 +153,3 @@ La sezione **Artifact** elenca tutti gli artifact: dall'esportazione arrivano ti
 - Scrinium non ha un server: i file passano solo tra il tuo browser e il tuo repository o la tua cartella.
 - Il repository dell'app, `scrinium`, è pubblico e non contiene mai dati: un controllo automatico blocca ogni file che somigli a un'esportazione.
 
-## Prossime fasi
-
-- **Fase 4**: banco di prova delle skill, preset per LM Studio, ponte con Obsidian e Socius.

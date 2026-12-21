@@ -2,8 +2,8 @@
 /* Scrinium — service worker.
    Prima la rete, così l'app installata si aggiorna da sola; la copia locale serve quando si è senza connessione.
    Le chiamate a GitHub (altra origine) non passano di qui. */
-var CACHE = 'scrinium-v5';
-var SHELL = ['./', 'index.html', 'style.css', 'core.js', 'store.js', 'app.js', 'vendor/jszip.min.js', 'docs/MANUALE.md', 'manifest.webmanifest',
+var CACHE = 'scrinium-v6';
+var SHELL = ['./', 'index.html', 'style.css', 'core.js', 'store.js', 'app.js', 'laboratorio.js', 'vendor/jszip.min.js', 'docs/MANUALE.md', 'manifest.webmanifest',
   'vendor/fonts/eb-garamond-latin-wght-normal.woff2', 'vendor/fonts/eb-garamond-latin-wght-italic.woff2',
   'vendor/fonts/alegreya-sans-latin-400-normal.woff2', 'vendor/fonts/alegreya-sans-latin-400-italic.woff2',
   'vendor/fonts/alegreya-sans-latin-500-normal.woff2', 'vendor/fonts/alegreya-sans-latin-700-normal.woff2',

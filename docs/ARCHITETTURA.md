@@ -1,6 +1,6 @@
 # Architettura di Scrinium
 
-Il progetto completo è descritto in [SPEC.md](../SPEC.md). Qui la struttura del codice (fasi 1, 2 e 3).
+Il progetto completo è descritto in [SPEC.md](../SPEC.md). Qui la struttura del codice (fasi 1–4).
 
 ## File
 
@@ -11,6 +11,7 @@ Il progetto completo è descritto in [SPEC.md](../SPEC.md). Qui la struttura del
 | `app.js` | Interfaccia: Quadro, Raccolta, Importa, Conversazioni, Progetti con «Ricrea», Skill, Artifact, Memoria, Esclusioni, Impostazioni, Guida |
 | `routines/scrinium-ripristino/` | La skill di ripristino per l'account personale: `SKILL.md` e `scripts/ripristina.js` (`--piano`, `--verifica-skill`, `--pacchetto-skill`, `--segna`), con la sua copia di `core.js` |
 | `routines/scrinium-raccolta/` | La skill di raccolta: `SKILL.md` (procedura per Claude), `scripts/raccogli.js` (applica un pacchetto di raccolta a un clone del vault), `scripts/core.js` (copia identica del nucleo, controllata dalle prove), `references/pacchetto.md` (formato del pacchetto) |
+| `laboratorio.js` | Fase 4: banco di prova (motori LM Studio e API di Anthropic), libreria, ponte con Obsidian; usa gli strumenti che `app.js` espone in `window.Scrinium.ui` |
 | `sw.js` | Service worker «prima la rete»: l'app installata si aggiorna da sola e funziona senza rete |
 | `scripts/guardia.js` | Controllo in CI: nessun dato del vault nel repository pubblico |
 | `test/` | Prove del nucleo su un'esportazione sintetica |
@@ -55,8 +56,15 @@ memory/export/         memoria dell'account dall'esportazione
 memory/account/        file di memoria raccolti
 chats/digests/         sintesi settimanali delle conversazioni
 harvests/              verbali delle raccolte
+banco/<skill>/casi/    casi di prova (Markdown con intestazione)
+banco/<skill>/esiti/   esiti, con versione della skill, motore e indicatori
+libreria/              prompt e istruzioni
 exclusions.yaml        regole di esclusione
 ```
+
+## Versioni delle skill negli account
+
+`raccogli.js` e `ripristina.js` scrivono in `ledger.routine.raccolta` e `ledger.routine.ripristino` la versione del nucleo che portano con sé (`core.VERSION`) e la data. `core.routineWarnings` confronta queste versioni con quella dell'app: il Quadro avvisa quando una skill è più vecchia, o quando ha lavorato senza indicare la versione (skill precedenti alla 0.4.0).
 
 ## Identificativi nel ledger
 

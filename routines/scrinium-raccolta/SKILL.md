@@ -60,11 +60,11 @@ Non raccogliere skill, artifact o memoria in questa modalità.
 
 1. Prova: `node SKILL_DIR/scripts/raccogli.js --vault <vault> --staging /tmp/scrinium/raccolta --prova` e controlla il verbale.
 2. Applica: lo stesso comando senza `--prova`.
-3. Nel vault: `git add -A`, commit con messaggio «Scrinium: raccolta <modalità> del <data>», poi push sul ramo `main` (con `-c push.negotiate=true`). Se il push è rifiutato perché il ramo è avanzato, aggiorna con un fetch limitato e un rebase, poi riprova una volta.
+3. Nel vault: `git add -A`, commit con messaggio «Scrinium: raccolta <modalità> del <data>», poi push sul ramo `main` (con `-c push.negotiate=true`). Se il push è rifiutato perché nel frattempo è arrivato un ripristino: `git fetch --depth=5 origin main`, `git reset --hard origin/main`, ripeti il comando del punto 2 (la cartella di raccolta è ancora lì, e lo script scrive solo ciò che manca), poi commit e push una volta sola.
 
 ### 4. Ripiego senza vault
 
-Se non hai potuto collegare o aggiornare il vault, comprimi la cartella: `cd /tmp/scrinium && python3 -c "import shutil; shutil.make_archive('/tmp/scrinium/Scrinium raccolta AAAA-MM-GG', 'zip', '.', 'raccolta')"` e consegna lo ZIP a Paolo come file. Digli di trascinarlo in **Importa** nella console di Scrinium. In un'attività pianificata, se non puoi consegnare file, scrivi nel resoconto che la raccolta non è stata salvata e perché.
+Se non hai potuto collegare o aggiornare il vault, aggiungi prima al manifest `versioneRoutine` con il valore di `node SKILL_DIR/scripts/raccogli.js --versione`, poi comprimi la cartella: `cd /tmp/scrinium && python3 -c "import shutil; shutil.make_archive('/tmp/scrinium/Scrinium raccolta AAAA-MM-GG', 'zip', '.', 'raccolta')"` e consegna lo ZIP a Paolo come file. Digli di trascinarlo in **Importa** nella console di Scrinium. In un'attività pianificata, se non puoi consegnare file, scrivi nel resoconto che la raccolta non è stata salvata e perché.
 
 ### 5. Resoconto
 
