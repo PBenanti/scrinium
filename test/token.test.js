@@ -19,7 +19,10 @@ async function run(scenario) {
   assert.ok(/utente PBenanti/.test(m404) && /Only select repositories/.test(m404), m404);
   assert.ok(/pubblico/.test(await run({ user: ok, repo: resp(200, { private: false }) })));
   var m403 = await run({ user: ok, repo: resp(200, { private: true }), blob: resp(403, { message: 'Resource not accessible by personal access token' }) });
-  assert.ok(/Read and write/.test(m403), m403);
+  assert.ok(/Contents» su «Read and write/.test(m403), m403);
+  // lettura senza permesso sui contenuti
+  global.fetch = async function () { return resp(403, { message: 'Resource not accessible by personal access token' }); };
+  await assert.rejects(new V({ owner: 'PBenanti', repo: 'scrinium-vault', token: 't' }).loadTree(), /permesso sui contenuti/);
   assert.strictEqual(await run({ user: ok, repo: resp(200, { private: true }), blob: resp(201, { sha: 'x' }) }), 'ok');
   console.log(m404); console.log('controllo del token: prove superate');
 })();

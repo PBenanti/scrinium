@@ -127,7 +127,7 @@
   /* Messaggi comprensibili per gli errori più comuni del token. */
   function explain(status, msg, full) {
     if (status === 401) return 'GitHub non accetta il token: è sbagliato, incompleto o scaduto. Creane uno nuovo e incollalo per intero.';
-    if (status === 403 && /personal access token|not accessible/i.test(msg)) return 'Il token vede ' + full + ' ma non può scriverci: nelle impostazioni del token, alla voce «Repository permissions», imposta «Contents» su «Read and write».';
+    if (status === 403 && /personal access token|not accessible/i.test(msg)) return 'Il token vede ' + full + ' ma non ha il permesso sui contenuti: nelle impostazioni del token, alla voce «Repository permissions», imposta «Contents» su «Read and write» e premi «Update» in fondo alla pagina.';
     if (status === 404) return 'Il token non vede ' + full + '. Nelle impostazioni del token, alla voce «Repository access», scegli «Only select repositories» e aggiungi ' + full.split('/')[1] + '; controlla anche proprietario e nome del repository.';
     return 'GitHub ' + status + (msg ? ': ' + msg : '');
   }
