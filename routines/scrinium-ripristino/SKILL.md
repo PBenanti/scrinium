@@ -31,7 +31,7 @@ Il vault `PBenanti/scrinium-vault` contiene ciò che Paolo ha prodotto con Claud
 
 Per ogni skill del piano crea il pacchetto: `node SKILL_DIR/scripts/ripristina.js --pacchetto-skill --vault <vault> --id <id> --out /tmp/scrinium-ripristino`. Consegna tutti i file `.skill` insieme con lo strumento per inviare file e scrivi a Paolo che può salvarli come skill dalla scheda del file, se la sua app lo consente, oppure scaricarli e caricarli da Plugins (o Customize › Skills) › Add › Upload. Non dire che sono già salvate: non lo sai. Non segnarle nel ledger: alla prossima esecuzione il passo 1.3 le troverà installate e le segnerà da sé.
 
-Per le skill **divergenti** chiedi quale versione tenere. Se Paolo sceglie quella del vault, consegna il pacchetto come sopra; se sceglie quella dell'account personale, lasciala com'è e diglielo.
+Per le skill **divergenti** chiedi quale versione tenere. Se Paolo sceglie quella del vault, consegna il pacchetto come sopra; se sceglie quella dell'account personale, lasciala com'è e diglielo: dovrà caricarla nell'Officina di Scrinium («Carica una versione», poi «Tieni la versione caricata»), altrimenti resterà divergente. Se non sa quale scegliere, suggerisci il confronto riga per riga nell'Officina.
 
 ### 3. Artifact
 

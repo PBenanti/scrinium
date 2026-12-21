@@ -22,6 +22,7 @@ Scrinium custodisce in un repository privato (`PBenanti/scrinium-vault`) ciò ch
 | `settimanale` | richiesta generica o attività pianificata | skill, artifact cambiati, memoria, sintesi delle conversazioni dall'ultima raccolta |
 | `completa` | «raccolta completa» | come la settimanale, ma tutti gli artifact e la sintesi delle ultime 4 settimane |
 | `progetto` | «raccogli questo progetto», dentro una conversazione di un progetto | istruzioni e file di conoscenza del progetto |
+| `finale` | «raccolta finale», dal piano di uscita | come la completa, ma tutti gli artifact senza limite per sessione (se la sessione non basta, chiudi con un commit e di' a Paolo di scrivere «continua») e la sintesi delle ultime 8 settimane, fino a 80 conversazioni; nel resoconto elenca con cura tutto ciò che resta fuori |
 
 ## Procedura
 

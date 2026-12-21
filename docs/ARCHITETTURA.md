@@ -6,12 +6,13 @@ Il progetto completo è descritto in [SPEC.md](../SPEC.md). Qui la struttura del
 
 | File | Ruolo |
 | --- | --- |
-| `core.js` | Nucleo senza dipendenze dal browser: lettura dell'esportazione di claude.ai, Markdown delle conversazioni, ledger, piano delle scritture, skill, pacchetto e dossier dei progetti, ricerca, Markdown → HTML. Gira anche in Node per le prove |
+| `core.js` | Nucleo senza dipendenze dal browser: lettura dell'esportazione di claude.ai, Markdown delle conversazioni, ledger, piano delle scritture, skill, pacchetto e dossier dei progetti, ricerca, cronologia, confronto riga per riga, resoconto di uscita, Markdown → HTML. Gira anche in Node per le prove |
 | `store.js` | Accesso al vault: cartella locale (File System Access API) o repository GitHub (API REST, un commit per importazione); archivio del browser (IndexedDB) per impostazioni e copia locale del testo |
 | `app.js` | Interfaccia: Quadro, Raccolta, Importa, Conversazioni, Progetti con «Ricrea», Skill, Artifact, Memoria, Esclusioni, Impostazioni, Guida |
 | `routines/scrinium-ripristino/` | La skill di ripristino per l'account personale: `SKILL.md` e `scripts/ripristina.js` (`--piano`, `--verifica-skill`, `--pacchetto-skill`, `--segna`), con la sua copia di `core.js` |
 | `routines/scrinium-raccolta/` | La skill di raccolta: `SKILL.md` (procedura per Claude), `scripts/raccogli.js` (applica un pacchetto di raccolta a un clone del vault), `scripts/core.js` (copia identica del nucleo, controllata dalle prove), `references/pacchetto.md` (formato del pacchetto) |
 | `laboratorio.js` | Fase 4: banco di prova (motori LM Studio e API di Anthropic), libreria, ponte con Obsidian; usa gli strumenti che `app.js` espone in `window.Scrinium.ui` |
+| `strumenti.js` | Fase 5: ricerca unica, cronologia dalle sintesi, officina delle skill con confronto riga per riga (algoritmo di Myers nel nucleo), piano di uscita |
 | `sw.js` | Service worker «prima la rete»: l'app installata si aggiorna da sola e funziona senza rete |
 | `scripts/guardia.js` | Controllo in CI: nessun dato del vault nel repository pubblico |
 | `test/` | Prove del nucleo su un'esportazione sintetica |
@@ -71,6 +72,10 @@ exclusions.yaml        regole di esclusione
 `chat:<uuid>`, `project:<uuid>` (o `project:nome-<slug>` se raccolto senza uuid), `skill:<cartella>`, `artifact:<uuid>`, `memory:account` (esportazione), `memory:<percorso>` (raccolta), `digest:<file>`.
 
 Lo stato si calcola dalle impronte: `nuovo` (mai ripristinato), `manuale` (richiede un passaggio a mano), `allineato` (hash ripristinato = hash raccolto), `da-aggiornare`, `divergente` (fase 3), `escluso`, `rimosso`.
+
+## Versioni precedenti di una skill
+
+Con il vault su GitHub l'officina legge la cronologia della cartella della skill (`GET /commits?path=`), l'albero di un commit e i blob: `history`, `filesAt` e `readBlob` in `store.js`. Con il vault in una cartella questi metodi non ci sono e il confronto si limita a vault, bozza e versione caricata. Una versione salvata dall'officina entra nel ledger con origine `officina` e la marca `ateneoIndietro`: la raccolta non la sovrascrive con la versione più vecchia ancora installata nell'account d'ateneo (`noRegress`), e la marca cade quando l'account d'ateneo ha la stessa versione.
 
 ## Prove
 

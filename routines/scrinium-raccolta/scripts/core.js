@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = '0.4.0';
+  var VERSION = '0.5.0';
 
   /* ---------- testo */
 
@@ -707,8 +707,8 @@
   }
 
   /* Scritture e voci del ledger per un insieme di skill, senza scrivere il ledger. */
-  async function skillWrites(skills, ledger, when, source, rules) {
-    var writes = [], summary = { nuove: [], aggiornate: [], invariate: [], escluse: [] };
+  async function skillWrites(skills, ledger, when, source, rules, noRegress) {
+    var writes = [], summary = { nuove: [], aggiornate: [], invariate: [], escluse: [], indietro: [] };
     for (var i = 0; i < skills.length; i++) {
       var s = skills[i];
       var id = 'skill:' + s.folder;
@@ -716,7 +716,9 @@
       if (ex) { summary.escluse.push(s.name + ': ' + ex); upsert(ledger, id, { tipo: 'skill', titolo: s.name, escluso: ex }, when); continue; }
       var h = await hashFiles(s.files);
       var prev = ledger.items[id];
-      if (prev && prev.hashHarvest === h) { summary.invariate.push(s.name); continue; }
+      if (prev && prev.hashHarvest === h) { if (noRegress && prev.ateneoIndietro) delete prev.ateneoIndietro; summary.invariate.push(s.name); continue; }
+      // la raccolta trova una versione già superata (per esempio modificata nell'Officina): non si torna indietro
+      if (noRegress && prev && (prev.versioni || []).some(function (v) { return v.hash === h; })) { summary.indietro.push(s.name); prev.ateneoIndietro = true; continue; }
       var dir = 'skills/' + s.folder;
       // al cambio di versione si riscrive la cartella intera: i file spariti vanno tolti
       if (prev && prev.files) prev.files.forEach(function (p) { if (!s.files.some(function (f) { return f.path === p; })) writes.push({ path: dir + '/' + p, remove: true }); });
@@ -725,7 +727,7 @@
       versions.push({ hash: h, data: when, origine: s.source || source });
       var meta = { scrinium: 1, nome: s.name, descrizione: s.description, hash: h, raccolta: when, origine: s.source || source, versioni: versions };
       writes.push({ path: dir + '/.scrinium.json', data: JSON.stringify(meta, null, 1) });
-      upsert(ledger, id, { tipo: 'skill', titolo: s.name, descrizione: s.description, dir: dir, hashHarvest: h, versioni: versions, files: s.files.map(function (f) { return f.path; }), escluso: undefined }, when);
+      upsert(ledger, id, { tipo: 'skill', titolo: s.name, descrizione: s.description, dir: dir, hashHarvest: h, versioni: versions, files: s.files.map(function (f) { return f.path; }), escluso: undefined, ateneoIndietro: source.indexOf('raccolta') === 0 ? undefined : (prev ? true : undefined) }, when);
       (prev && !prev.escluso ? summary.aggiornate : summary.nuove).push(s.name);
     }
     return { writes: writes, summary: summary };
@@ -867,7 +869,7 @@
     // skill
     var skills = findSkills(under('skills'));
     skills.forEach(function (sk) { sk.source = 'raccolta del ' + fmtDate(when); });
-    var sr = await skillWrites(skills, ledger, when, 'raccolta del ' + fmtDate(when), rules);
+    var sr = await skillWrites(skills, ledger, when, 'raccolta del ' + fmtDate(when), rules, true);
     writes = writes.concat(sr.writes);
     S.skill = sr.summary;
     S.esclusi = S.esclusi.concat(sr.summary.escluse.map(function (x) { return 'Skill ' + x; }));
@@ -1031,6 +1033,7 @@
       '| Esclusi | ' + S.esclusi.length + ' |');
     out = out.concat(
       sec('Skill nuove', S.skill.nuove), sec('Skill aggiornate', S.skill.aggiornate),
+      sec('Skill con una versione superata nell\'account d\'ateneo (caricaci la nuova)', S.skill.indietro),
       sec('Artifact nuovi', S.artifact.nuovi), sec('Artifact aggiornati', S.artifact.aggiornati),
       sec('Artifact di cui si è potuto registrare solo titolo e link', S.artifact.soloMeta),
       sec('Memoria: file nuovi', S.memoria.nuovi), sec('Memoria: file aggiornati', S.memoria.aggiornati), sec('Memoria: file rimossi nell\'account', S.memoria.rimossi),
@@ -1233,6 +1236,202 @@
     throw new Error('tipo di nota sconosciuto: ' + kind);
   }
 
+
+  /* ---------- ricerca unica nel vault */
+
+  var KINDS = [
+    { tipo: 'conversazione', etichetta: 'Conversazioni', re: /^chats\/normalized\/.+\.md$/ },
+    { tipo: 'sintesi', etichetta: 'Sintesi settimanali', re: /^chats\/digests\/.+\.md$/ },
+    { tipo: 'progetto', etichetta: 'Progetti', re: /^projects\/[^\/]+\/(istruzioni\.md|memoria\.md|progetto\.md|conoscenza\/.+\.(md|txt|docx))$/ },
+    { tipo: 'memoria', etichetta: 'Memoria', re: /^memory\/.+\.md$/ },
+    { tipo: 'skill', etichetta: 'Skill', re: /^skills\/[^\/]+\/.+\.(md|txt)$/ },
+    { tipo: 'libreria', etichetta: 'Libreria', re: /^libreria\/.+\.md$/ },
+    { tipo: 'artifact', etichetta: 'Artifact', re: /^artifacts\/[^\/]+\/.+\.(docx|html?|md|txt)$/ },
+    { tipo: 'verbale', etichetta: 'Verbali', re: /^harvests\/.+\.md$/ }
+  ];
+  function vaultKind(path) {
+    for (var i = 0; i < KINDS.length; i++) if (KINDS[i].re.test(path)) return KINDS[i];
+    return null;
+  }
+  function decodeEntities(s) {
+    return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(+n); }).replace(/&amp;/g, '&');
+  }
+  function htmlText(html) {
+    return decodeEntities(String(html || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<br\s*\/?>|<\/(p|div|h\d|li|tr)>/gi, '\n').replace(/<[^>]+>/g, ' ')).replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
+  }
+  /* Testo di un .docx: paragrafi di word/document.xml. */
+  async function docxText(JSZip, bytes) {
+    var zip = await JSZip.loadAsync(bytes);
+    var f = zip.file('word/document.xml');
+    if (!f) return '';
+    var xml = await f.async('string');
+    return decodeEntities(xml.replace(/<w:tab\/>/g, '\t').replace(/<w:br\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '')).replace(/\n{3,}/g, '\n\n').trim();
+  }
+  /* Titolo leggibile di un file del vault. */
+  function vaultTitle(path, text) {
+    var fm = parseFrontmatter(text || '').fields;
+    if (fm.titolo) return fm.titolo;
+    if (fm.nome) return fm.nome;
+    var parts = path.split('/');
+    if (/^skills\//.test(path)) return parts[1] + ' · ' + parts.slice(2).join('/');
+    if (/^projects\//.test(path)) return parts[1].replace(/-[0-9a-f]{8}$|-raccolto$/, '').replace(/-/g, ' ') + ' · ' + parts.slice(2).join('/');
+    if (/^artifacts\//.test(path)) return parts[parts.length - 1].replace(/\.[^.]+$/, '');
+    return parts[parts.length - 1].replace(/\.md$/, '');
+  }
+  /* Raggruppa i risultati di search() per tipo, nell'ordine di KINDS. */
+  function groupResults(results) {
+    var groups = {};
+    results.forEach(function (r) { var k = r.doc.kind || 'altro'; (groups[k] = groups[k] || []).push(r); });
+    return KINDS.filter(function (k) { return groups[k.tipo]; }).map(function (k) { return { tipo: k.tipo, etichetta: k.etichetta, risultati: groups[k.tipo] }; });
+  }
+
+  /* ---------- cronologia dalle sintesi settimanali */
+
+  var MESI = { gennaio: 1, febbraio: 2, marzo: 3, aprile: 4, maggio: 5, giugno: 6, luglio: 7, agosto: 8, settembre: 9, ottobre: 10, novembre: 11, dicembre: 12 };
+  function parseItDate(s) {
+    var m = /(\d{1,2})\s+([a-zà]+)\s+(\d{4})/i.exec(String(s || ''));
+    if (m && MESI[m[2].toLowerCase()]) return m[3] + '-' + ('0' + MESI[m[2].toLowerCase()]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+    var iso = /(\d{4}-\d{2}-\d{2})/.exec(String(s || ''));
+    return iso ? iso[1] : '';
+  }
+  /* Voci di una sintesi: [{ titolo, data, progetto, link, decisioni, testi, aperte, settimana }]. */
+  function parseDigest(text, name) {
+    var body = parseFrontmatter(text || '').body;
+    var week = String(name || '').replace(/\.md$/, '');
+    return body.split(/^## /m).slice(1).map(function (block) {
+      var lines = block.split('\n');
+      var e = { titolo: lines[0].trim(), data: '', progetto: '', link: '', decisioni: '', testi: '', aperte: '', settimana: week };
+      var meta = /^\*(.+)\*\s*$/m.exec(block);
+      if (meta) {
+        meta[1].split(' · ').forEach(function (p) {
+          p = p.trim();
+          if (/^https?:\/\//.test(p)) e.link = p;
+          else if (/progetto/i.test(p)) { var q = /«([^»]+)»/.exec(p); e.progetto = q ? q[1] : p.replace(/^progetto\s*/i, ''); }
+          else if (!e.data && parseItDate(p)) e.data = parseItDate(p);
+        });
+      }
+      var f = function (label) { var m = new RegExp('\\*\\*' + label + ':\\*\\*\\s*([\\s\\S]*?)(?=\\n- \\*\\*|\\n\\n|$)').exec(block); return m ? m[1].replace(/\s+/g, ' ').trim() : ''; };
+      e.decisioni = f('Decisioni'); e.testi = f('Testi prodotti'); e.aperte = f('Questioni aperte');
+      return e;
+    }).filter(function (e) { return e.titolo; });
+  }
+  /* Voci di un progetto: per nome nella sintesi, oppure per conversazione appartenente al progetto. */
+  function projectTimeline(entries, project, chatIndex) {
+    var name = normalize(project.name || '').trim();
+    var chats = {};
+    (chatIndex || []).forEach(function (c) { if (c.project === project.uuid) chats[c.uuid] = 1; });
+    return entries.filter(function (e) {
+      if (e.progetto && normalize(e.progetto).trim() === name) return true;
+      var m = /\/chat\/([0-9a-f-]{36})/.exec(e.link || '');
+      return !!(m && chats[m[1]]);
+    }).sort(function (a, b) { return String(a.data).localeCompare(String(b.data)); });
+  }
+  function timelineMd(title, entries) {
+    var out = ['# Cronologia — ' + title, ''];
+    var open = entries.filter(function (e) { return e.aperte; }).slice(-1)[0];
+    if (open) out.push('**Ultime questioni aperte** (' + fmtDate(open.data) + '): ' + open.aperte, '');
+    entries.forEach(function (e) {
+      out.push('## ' + (e.data ? fmtDate(e.data) + ' — ' : '') + e.titolo, '');
+      if (e.decisioni) out.push('- **Decisioni:** ' + e.decisioni);
+      if (e.testi) out.push('- **Testi prodotti:** ' + e.testi);
+      if (e.aperte) out.push('- **Questioni aperte:** ' + e.aperte);
+      if (e.link) out.push('- ' + e.link);
+      out.push('');
+    });
+    return out.join('\n').trim() + '\n';
+  }
+
+  /* ---------- confronto riga per riga (Myers) */
+
+  function diffLines(a, b) {
+    var A = String(a || '').split('\n'), B = String(b || '').split('\n');
+    var N = A.length, M = B.length, max = N + M, V = { 1: 0 }, trace = [];
+    for (var d = 0; d <= max; d++) {
+      trace.push(Object.assign({}, V));
+      for (var k = -d; k <= d; k += 2) {
+        var x = (k === -d || (k !== d && V[k - 1] < V[k + 1])) ? V[k + 1] : V[k - 1] + 1;
+        var y = x - k;
+        while (x < N && y < M && A[x] === B[y]) { x++; y++; }
+        V[k] = x;
+        if (x >= N && y >= M) return backtrack(trace, A, B, d);
+      }
+    }
+    return [];
+  }
+  function backtrack(trace, A, B, D) {
+    var x = A.length, y = B.length, out = [];
+    for (var d = D; d > 0; d--) {
+      var V = trace[d], k = x - y;
+      var prevK = (k === -d || (k !== d && V[k - 1] < V[k + 1])) ? k + 1 : k - 1;
+      var px = V[prevK], py = px - prevK;
+      while (x > px && y > py) { out.push({ op: ' ', a: A[x - 1], i: x, j: y }); x--; y--; }
+      if (x === px) out.push({ op: '+', a: B[y - 1], j: y }); else out.push({ op: '-', a: A[x - 1], i: x });
+      x = px; y = py;
+    }
+    while (x > 0 && y > 0) { out.push({ op: ' ', a: A[x - 1], i: x, j: y }); x--; y--; }
+    return out.reverse().map(function (r) { return { op: r.op, testo: r.a, a: r.i || null, b: r.j || null }; });
+  }
+  /* Blocchi da mostrare: le righe cambiate con `ctx` righe di contesto. */
+  function diffHunks(rows, ctx) {
+    ctx = ctx == null ? 3 : ctx;
+    var keep = rows.map(function () { return false; });
+    rows.forEach(function (r, i) { if (r.op !== ' ') for (var j = Math.max(0, i - ctx); j <= Math.min(rows.length - 1, i + ctx); j++) keep[j] = true; });
+    var hunks = [], cur = null;
+    rows.forEach(function (r, i) { if (keep[i]) { if (!cur) { cur = []; hunks.push(cur); } cur.push(r); } else cur = null; });
+    return { hunks: hunks, aggiunte: rows.filter(function (r) { return r.op === '+'; }).length, tolte: rows.filter(function (r) { return r.op === '-'; }).length };
+  }
+  /* Confronto di due insiemi di file di una skill: [{ path, stato: uguale|cambiato|aggiunto|tolto }]. */
+  function diffFileSets(a, b) {
+    var A = {}, B = {}, names = {};
+    a.forEach(function (f) { A[f.path] = f.text; names[f.path] = 1; });
+    b.forEach(function (f) { B[f.path] = f.text; names[f.path] = 1; });
+    return Object.keys(names).sort().map(function (p) {
+      var st = !(p in A) ? 'aggiunto' : !(p in B) ? 'tolto' : A[p] === B[p] ? 'uguale' : 'cambiato';
+      return { path: p, stato: st, a: A[p], b: B[p] };
+    });
+  }
+
+  /* ---------- piano di uscita: che cosa manca perché nulla resti nell'account d'ateneo */
+
+  function exitReport(ledger, projIndex, opts) {
+    opts = opts || {};
+    var now = opts.now || Date.now();
+    var items = Object.keys(ledger.items).map(function (k) { return ledger.items[k]; });
+    var V = [];
+    function voce(titolo, ok, dettagli, consiglio) { V.push({ titolo: titolo, ok: ok, dettagli: dettagli || [], consiglio: consiglio || '' }); }
+    var lastHarvest = ledger.ultimaRaccolta || '';
+    var lastExport = (ledger.importazioni || []).filter(function (i) { return i.tipo === 'esportazione' && i.conversazioni && (i.conversazioni.nuove + i.conversazioni.aggiornate + i.conversazioni.invariate) > 0; }).map(function (i) { return i.data; }).sort().pop() || '';
+    var days = function (d) { return d ? Math.floor((now - Date.parse(d)) / 86400000) : null; };
+    voce('Raccolta recente', lastHarvest && days(lastHarvest) <= 2, lastHarvest ? ['ultima raccolta: ' + fmtDate(lastHarvest)] : ['nessuna raccolta'], 'Esegui la raccolta finale nell\'account d\'ateneo.');
+    voce('Esportazione recente con le conversazioni', lastExport && days(lastExport) <= 2, lastExport ? ['ultima esportazione: ' + fmtDate(lastExport)] : ['nessuna esportazione con conversazioni'], 'Chiedi l\'esportazione e importa tutti i file.');
+    var artMan = items.filter(function (it) { return it.tipo === 'artifact' && !it.escluso && (it.soloLink || !(it.files && it.files.length)); });
+    voce('Artifact con il contenuto nel vault', !artMan.length, artMan.map(function (it) { return it.titolo + (it.formato ? ' (' + it.formato + ')' : '') + (it.link ? ' — ' + it.link : ''); }), 'Scaricali o esportali dall\'account d\'ateneo e caricali in Artifact › Carica il file.');
+    var projs = (projIndex || []).map(function (p) { return { p: p, it: ledger.items['project:' + p.uuid] || {} }; });
+    var noInstr = projs.filter(function (x) { return !x.it.istruzioniRaccolte && !(x.it.hashExport); });
+    voce('Progetti con le istruzioni', !noInstr.length, noInstr.map(function (x) { return x.p.name; }), 'Esegui la raccolta di progetto dentro ciascuno.');
+    var noKnow = projs.filter(function (x) { return x.it.documentiVuoti && !(x.it.docsRaccolta && x.it.docsRaccolta.length >= x.it.documentiVuoti); });
+    voce('Progetti con tutti i file di conoscenza', !noKnow.length, noKnow.map(function (x) { return x.p.name + ': ' + x.it.documentiVuoti + ' documenti senza contenuto'; }), 'Raccolta di progetto, oppure recupera i file dalle tue cartelle.');
+    var skillsBad = items.filter(function (it) { return it.tipo === 'skill' && !it.escluso && it.stato !== 'allineato'; });
+    voce('Skill portate nell\'account personale', !skillsBad.length, skillsBad.map(function (it) { return it.titolo + ' (' + it.stato + ')'; }), 'Esegui il ripristino; per le divergenti scegli la versione nell\'Officina.');
+    var memBad = items.filter(function (it) { return it.tipo === 'memory' && !it.rimosso && it.stato !== 'allineato' && !(it.titolo === 'Memoria dell\'account' && items.some(function (x) { return x.tipo === 'memory' && x.path && /^memory\/account\//.test(x.path); })); });
+    voce('Memoria portata nell\'account personale', !memBad.length, memBad.map(function (it) { return it.titolo; }), 'Esegui il ripristino.');
+    var artBad = items.filter(function (it) { return it.tipo === 'artifact' && !it.escluso && it.files && it.files.length && !it.soloLink && it.stato !== 'allineato'; });
+    voce('Artifact portati nell\'account personale', !artBad.length, artBad.map(function (it) { return it.titolo; }), 'Esegui il ripristino.');
+    var projBad = projs.filter(function (x) { return x.it.stato !== 'allineato'; });
+    voce('Progetti ricreati nell\'account personale', !projBad.length, projBad.map(function (x) { return x.p.name; }), 'Progetti › Ricrea.');
+    return { pronto: V.every(function (v) { return v.ok; }), voci: V };
+  }
+  function exitReportMd(rep, when) {
+    var out = ['# Piano di uscita — resoconto del ' + fmtDate(when || new Date().toISOString()), '', rep.pronto ? 'Tutto risulta nel vault e nell\'account personale.' : 'Restano ' + rep.voci.filter(function (v) { return !v.ok; }).length + ' punti da completare.', ''];
+    rep.voci.forEach(function (v) {
+      out.push('## ' + (v.ok ? '✓ ' : '✗ ') + v.titolo, '');
+      v.dettagli.forEach(function (d) { out.push('- ' + d); });
+      if (!v.ok && v.consiglio) out.push('', '*' + v.consiglio + '*');
+      out.push('');
+    });
+    return out.join('\n').trim() + '\n';
+  }
+
   /* ---------- lettura di uno ZIP (JSZip passato dall'esterno) */
 
   async function readZip(JSZip, bytes) {
@@ -1328,6 +1527,9 @@
     compareVersions: compareVersions, stampRoutine: stampRoutine, routineWarnings: routineWarnings,
     skillSystemPrompt: skillSystemPrompt, lmStudioPreset: lmStudioPreset, caseMd: caseMd, parseCase: parseCase, indicators: indicators, resultPath: resultPath, resultMd: resultMd, parseResult: parseResult,
     libraryMd: libraryMd, parseLibrary: parseLibrary, libraryPath: libraryPath, obsidianNote: obsidianNote,
+    KINDS: KINDS, vaultKind: vaultKind, htmlText: htmlText, docxText: docxText, vaultTitle: vaultTitle, groupResults: groupResults,
+    parseItDate: parseItDate, parseDigest: parseDigest, projectTimeline: projectTimeline, timelineMd: timelineMd,
+    diffLines: diffLines, diffHunks: diffHunks, diffFileSets: diffFileSets, exitReport: exitReport, exitReportMd: exitReportMd,
     readZip: readZip, isExportZip: isExportZip, decode: decode,
     esc: esc, mdToHtml: mdToHtml
   };

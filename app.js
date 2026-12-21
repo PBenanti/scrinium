@@ -558,7 +558,8 @@
         if (!cs.length) { pane.appendChild(el('p', { class: 'muted', text: 'L\'esportazione non indica conversazioni per questo progetto.' })); return; }
         pane.appendChild(el('ul', { class: 'plain' }, cs.map(function (c) { return el('li', null, [el('strong', { text: c.title }), ' — ' + C.fmtDate(c.created) + (c.first ? ': ' + c.first : '')]); })));
       },
-      'Memoria': function () { pane.appendChild(d.memory ? el('div', { class: 'md', html: C.mdToHtml(d.memory) }) : el('p', { class: 'muted', text: 'Nessuna memoria di progetto.' })); }
+      'Memoria': function () { pane.appendChild(d.memory ? el('div', { class: 'md', html: C.mdToHtml(d.memory) }) : el('p', { class: 'muted', text: 'Nessuna memoria di progetto.' })); },
+      'Cronologia': function () { if (window.Scrinium.timelineInto) window.Scrinium.timelineInto(pane, { uuid: p.uuid, name: pr.name }); }
     };
     Object.keys(T).forEach(function (k, i) {
       var b = el('button', { class: 'tabbtn' + (i === 0 ? ' on' : ''), text: k });
@@ -1004,6 +1005,28 @@
       el('div', { class: 'row' }, [save, el('a', { href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener', text: 'Crea il token su GitHub' })])
     ]);
     box.appendChild(el('div', { class: 'cards two' }, [a, b]));
+    var bk = el('button', { class: 'primary', text: 'Scarica il vault in ZIP', disabled: !S.vault });
+    var bkInfo = el('span', { class: 'muted' });
+    bk.onclick = async function () {
+      busy(bk, true, 'Preparazione…');
+      try {
+        var files = await S.vault.list(''), zip = new window.JSZip(), done = 0, queue = files.slice();
+        var root = 'scrinium-vault ' + new Date().toISOString().slice(0, 10);
+        async function worker() { while (queue.length) { var f = queue.shift(); zip.file(root + '/' + f.path, await S.vault.readBytes(f.path)); done++; if (done % 10 === 0) bkInfo.textContent = done + ' / ' + files.length + ' file'; } }
+        await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
+        bkInfo.textContent = 'Compressione…';
+        download(root + '.zip', await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }));
+        bkInfo.textContent = files.length + ' file. Salva lo ZIP su OneDrive: contiene dati personali, non condividerlo.';
+        await ST.kv.set('ultimaCopia', new Date().toISOString());
+      } catch (e) { toast('Copia non riuscita: ' + e.message, true); bkInfo.textContent = ''; }
+      busy(bk, false);
+    };
+    var lastCopy = await ST.kv.get('ultimaCopia');
+    box.appendChild(el('div', { class: 'card' }, [
+      el('h3', { text: 'Copia di sicurezza' }),
+      el('p', { text: 'Scarica tutto il vault in un solo ZIP, da tenere su OneDrive o su un disco. La cronologia delle versioni resta su GitHub.' + (lastCopy ? ' Ultima copia da questo browser: ' + C.fmtDate(lastCopy) + '.' : '') }),
+      el('div', { class: 'row' }, [bk, bkInfo])
+    ]));
     box.appendChild(el('div', { class: 'card' }, [
       el('h3', { text: 'Copia locale' }),
       el('p', { text: 'Per aprire più in fretta le conversazioni, Scrinium tiene nel browser una copia del testo già letto. Si può svuotare senza perdere nulla.' }),
@@ -1085,7 +1108,7 @@
   }
 
   window.Scrinium = { S: S, show: show, connect: connect, RENDER: RENDER,
-    ui: { el: el, clear: clear, toast: toast, copy: copy, download: download, head: head, badge: badge, needVault: needVault, busy: busy, clone: clone, write: write, skillTexts: skillTexts } };
+    ui: { el: el, clear: clear, toast: toast, copy: copy, download: download, head: head, badge: badge, needVault: needVault, busy: busy, clone: clone, write: write, skillTexts: skillTexts, skillZip: skillZip, routineButton: routineButton, promptBox: promptBox } };
   var start = (location.hash || '').slice(1);
   connect(false).then(function () { show(RENDER[start] ? start : 'quadro'); });
 })();
