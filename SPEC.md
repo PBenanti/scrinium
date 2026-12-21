@@ -1,6 +1,6 @@
 # Scrinium — documento di progetto
 
-*Archivio e ponte tra l'account Claude d'ateneo e l'account Claude personale. Versione 0.4, 21 dicembre 2026. Da collocare come `SPEC.md` nel repository `PBenanti/scrinium` e da consegnare a Claude Code (modello Claude Fable 5.2) per lo sviluppo.*
+*Archivio e ponte tra l'account Claude d'ateneo e l'account Claude personale. Versione 0.5, 21 dicembre 2026. Da collocare come `SPEC.md` nel repository `PBenanti/scrinium` e da consegnare a Claude Code (modello Claude Fable 5.2) per lo sviluppo.*
 
 Il nome viene dallo *scrinium*, la cassetta cilindrica in cui si custodivano i rotoli e, per estensione, l'ufficio della cancelleria imperiale che conservava gli atti. Alternativa possibile: *Traditio*.
 
@@ -172,7 +172,7 @@ Ogni fase termina con una verifica tua prima di passare alla successiva.
 | **1. Vault, importazione e ricreazione dei progetti** | Struttura del vault, console con importazione dell'esportazione ZIP e delle skill, ricerca, viste Quadro, Importa, Conversazioni, Progetti (con la funzione «Ricrea»), Skill, Artifact, Memoria, Guida | Un'esportazione reale importata e cercabile; un progetto ricreato con il pacchetto e la procedura guidata; le skill presenti con hash |
 | **2. Raccolta** | Skill `scrinium-raccolta` con `raccogli.js`, ledger, esclusioni (anche per l'esportazione), verbale con i mancanti, pacchetto ZIP di ripiego; nella console Raccolta, Esclusioni, anteprima e caricamento degli artifact | Una raccolta completa senza intervento, con verbale leggibile ed esclusioni rispettate |
 | **3. Ripristino** | Skill `scrinium-ripristino` con `ripristina.js` (piano, verifica delle skill installate, pacchetti `.skill`, marcature), vista Ripristino nella console, stato `divergente` | Tre skill, cinque artifact HTML e un progetto ricreati nell'account personale; ledger `allineato` |
-| **4. Altre cose** | Banco di prova delle skill, esportazione LM Studio, ponte Obsidian/Socius, libreria di prompt | Un preset LM Studio funzionante per humaniser-universal-it |
+| **4. Altre cose** | Banco di prova delle skill (LM Studio o API di Anthropic, esiti con versione e Marker Score, confronto), preset LM Studio dalla scheda di ogni skill, ponte Obsidian/Socius (cartella `Scrinium/`), libreria di prompt e istruzioni; in più, controllo delle versioni delle skill installate e degli aggiornamenti dell'app | Un preset LM Studio funzionante per humaniser-universal-it |
 
 ## 11. Rischi e avvertenze
 

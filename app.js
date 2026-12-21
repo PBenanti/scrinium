@@ -130,6 +130,13 @@
       grid.appendChild(el('button', { class: 'stat', onclick: function () { show(t[2]); } }, [el('span', { class: 'num', text: String(x.totale) }), el('span', { class: 'lab', text: t[1] }), el('span', { class: 'states' }, parts)]));
     });
     box.appendChild(grid);
+    C.routineWarnings(S.ledger, C.VERSION).forEach(function (w) {
+      box.appendChild(el('div', { class: 'card warn' }, [
+        el('h3', { text: 'Skill ' + w.skill + ' da ricaricare' }),
+        el('p', { text: 'Nell\'' + w.account + ' la skill ' + (w.versione ? 'è alla versione ' + w.versione : 'è di una versione precedente alla 0.4.0') + ', l\'app alla ' + w.app + '. Scaricala di nuovo e ricaricala in quell\'account (Plugins › la skill › sostituisci, oppure Add › Upload).' }),
+        el('button', { onclick: function () { show(w.routine === 'raccolta' ? 'raccolta' : 'ripristino'); }, text: w.routine === 'raccolta' ? 'Apri Raccolta' : 'Apri Ripristino' })
+      ]));
+    });
     var RP = C.restorePlan(S.ledger);
     var pend = RP.skill.length + RP.artifact.length + RP.artifactManuali.length + RP.memoria.length + RP.progetti.length;
     if (pend) box.appendChild(el('div', { class: 'card' }, [
@@ -646,6 +653,17 @@
     return zip.generateAsync({ type: 'blob' });
   }
 
+  /* Testi dei file di una skill nel vault (per i prompt e il banco di prova). */
+  async function skillTexts(it) {
+    var out = [];
+    for (var i = 0; i < (it.files || []).length; i++) {
+      var f = it.files[i];
+      if (!/\.(md|txt|json|ya?ml|csv|py|js|sh)$/i.test(f)) { out.push({ path: f, text: '' }); continue; }
+      out.push({ path: f, text: (await S.vault.readText(it.dir + '/' + f)) || '' });
+    }
+    return out;
+  }
+
   async function skillDetail(box, it) {
     clear(box);
     box.appendChild(el('button', { class: 'ghost small back', onclick: function () { show('skill'); }, text: '← Tutte le skill' }));
@@ -659,7 +677,15 @@
       try { await write([{ path: 'ledger.json', data: JSON.stringify(L, null, 1) }], 'Scrinium: skill ' + it.titolo + ' caricata nell\'account personale'); S.ledger = L; skillDetail(box, L.items[it.id]); toast('Registrato.'); }
       catch (e) { busy(mk, false); toast(e.message, true); }
     };
-    box.appendChild(el('div', { class: 'row' }, [badge(it.stato), dl, it.stato !== 'allineato' ? mk : null]));
+    var lm = el('button', { class: 'ghost', text: 'Preset per LM Studio' });
+    lm.onclick = async function () {
+      try {
+        var sp = C.skillSystemPrompt(it.titolo, await skillTexts(it));
+        download('Scrinium ' + C.fileName(it.titolo) + '.preset.json', new Blob([JSON.stringify(C.lmStudioPreset(it.titolo, sp.prompt), null, 2)], { type: 'application/json' }));
+        toast('Preset pronto' + (sp.troncati.length || sp.esclusi.length ? ': ' + (sp.troncati.length ? sp.troncati.length + ' file accorciati, ' : '') + sp.esclusi.length + ' file esclusi (script e immagini)' : '') + '. In LM Studio: menu dei preset › Import.');
+      } catch (e) { toast(e.message, true); }
+    };
+    box.appendChild(el('div', { class: 'row' }, [badge(it.stato), dl, lm, it.stato !== 'allineato' ? mk : null]));
     box.appendChild(el('p', { class: 'muted', text: 'Per caricarla: nell\'account personale apri Plugins (o Customize › Skills), scegli «Add» e poi «Upload», e seleziona lo ZIP.' }));
     box.appendChild(el('h3', { text: 'Versioni' }));
     box.appendChild(el('ul', { class: 'plain' }, (it.versioni || []).slice().reverse().map(function (v, i) { return el('li', null, [el('code', { text: v.hash.slice(0, 10) }), ' — ' + C.fmtDate(v.data) + ' — ' + v.origine + (i === 0 ? ' (attuale)' : '')]); })));
@@ -1003,7 +1029,20 @@
       el('p', null, ['Ideazione e direzione: Paolo Benanti. Codice scritto con Claude.']),
       el('p', null, ['Licenza PolyForm Noncommercial 1.0.0: ogni uso commerciale è vietato. ', el('a', { href: 'LICENSE.md', target: '_blank', text: 'Testo della licenza' }), ' · ', el('a', { href: 'NOTICE.md', target: '_blank', text: 'Avviso' })]),
       el('p', null, ['Per le licenze: ', el('a', { href: 'mailto:info@paolobenanti.com', text: 'info@paolobenanti.com' })]),
-      el('p', null, el('a', { href: 'https://github.com/PBenanti/scrinium', target: '_blank', rel: 'noopener', text: 'github.com/PBenanti/scrinium' }))
+      el('p', null, el('a', { href: 'https://github.com/PBenanti/scrinium', target: '_blank', rel: 'noopener', text: 'github.com/PBenanti/scrinium' })),
+      (function () {
+        var b = el('button', { text: 'Controlla aggiornamenti' });
+        b.onclick = function () {
+          if (!REG) { toast('Il controllo funziona solo nell\'app pubblicata (https).', true); return; }
+          busy(b, true, 'Controllo…');
+          checkUpdate(true).then(function (nuova) {
+            busy(b, false);
+            if (nuova) { $('#aggiorna').hidden = false; toast('C\'è una versione nuova: premi «Versione nuova: ricarica».'); }
+            else toast('Hai già l\'ultima versione (' + C.VERSION + ').');
+          });
+        };
+        return b;
+      })()
     ]));
     $('#dlg').showModal();
   }
@@ -1024,17 +1063,29 @@
   document.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { show(b.dataset.go); }; });
   $('#stato-vault').onclick = function () { if (!S.vault) connect(true).then(function () { show(S.view); }); };
 
+  /* Aggiornamenti: all'apertura, quando si torna sulla finestra (al più ogni 10 minuti), ogni mezz'ora e a richiesta. */
+  var REG = null, lastCheck = 0;
+  function checkUpdate(force) {
+    if (!REG || (!force && Date.now() - lastCheck < 10 * 60 * 1000)) return Promise.resolve(false);
+    lastCheck = Date.now();
+    return REG.update().then(function () { return !!(REG.installing || REG.waiting); }, function () { return false; });
+  }
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').then(function (reg) {
+      REG = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) $('#aggiorna').hidden = false;
       reg.addEventListener('updatefound', function () {
         var w = reg.installing;
         w.addEventListener('statechange', function () { if (w.state === 'installed' && navigator.serviceWorker.controller) $('#aggiorna').hidden = false; });
       });
-      setInterval(function () { reg.update(); }, 30 * 60 * 1000);
+      checkUpdate(true);
+      setInterval(function () { checkUpdate(true); }, 30 * 60 * 1000);
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') checkUpdate(false); });
     }).catch(function () { /* niente */ });
   }
 
-  window.Scrinium = { S: S, show: show, connect: connect };
+  window.Scrinium = { S: S, show: show, connect: connect, RENDER: RENDER,
+    ui: { el: el, clear: clear, toast: toast, copy: copy, download: download, head: head, badge: badge, needVault: needVault, busy: busy, clone: clone, write: write, skillTexts: skillTexts } };
   var start = (location.hash || '').slice(1);
   connect(false).then(function () { show(RENDER[start] ? start : 'quadro'); });
 })();

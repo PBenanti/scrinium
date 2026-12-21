@@ -4,6 +4,7 @@
    Uso:
      node raccogli.js --vault <cartella del vault> --staging <cartella che contiene manifest.json> [--prova]
      node raccogli.js --settimana            stampa la settimana ISO di oggi (per il nome della sintesi)
+     node raccogli.js --versione             stampa la versione di questa skill
      node raccogli.js --stato --vault <dir>  stampa ultima raccolta e versioni note degli artifact (JSON)
      node raccogli.js --copia-skill --staging <dir> [--da <cartella synced>]
                                              copia nella raccolta le skill proprie dell'account (isOwn nel manifest delle skill sincronizzate)
@@ -66,6 +67,7 @@ function copySkills(staging, from) {
 
 (async function () {
   if (has('--settimana')) { console.log(C.isoWeek(new Date().toISOString())); return; }
+  if (has('--versione')) { console.log(C.VERSION); return; }
   if (has('--copia-skill')) { var stg = arg('--staging'); if (!stg) die('manca --staging'); copySkills(stg, arg('--da')); return; }
   var vault = arg('--vault');
   if (has('--stato')) {
@@ -84,7 +86,7 @@ function copySkills(staging, from) {
   var ledger = C.parseLedger(readOpt(path.join(vault, 'ledger.json')));
   var rules = C.parseExclusions(readOpt(path.join(vault, 'exclusions.yaml')) || '');
   var projectIndex = JSON.parse(readOpt(path.join(vault, 'projects/index.json')) || '[]');
-  var plan = await C.planHarvest(readTree(staging), ledger, { exclusions: rules, projectIndex: projectIndex });
+  var plan = await C.planHarvest(readTree(staging), ledger, { exclusions: rules, projectIndex: projectIndex, routineVersion: C.VERSION });
   if (has('--prova')) { console.log(plan.report); console.log('(prova: nulla è stato scritto)'); return; }
   var written = 0, removed = 0;
   plan.writes.forEach(function (w) {

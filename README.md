@@ -8,7 +8,7 @@ Lo *scrinium* era la cassetta cilindrica in cui si custodivano i rotoli; per est
 
 **App:** https://pbenanti.github.io/scrinium/ (dopo l'attivazione di GitHub Pages)
 
-## Che cosa fa (fasi 1, 2 e 3)
+## Che cosa fa
 
 | Sezione | Che cosa fa |
 | --- | --- |
@@ -21,9 +21,12 @@ Lo *scrinium* era la cassetta cilindrica in cui si custodivano i rotoli; per est
 | **Skill** | Registro con versioni e impronte; ZIP pronto da caricare nell'account personale |
 | **Artifact** | Elenco completo, anteprima isolata delle pagine, documenti in Word, caricamento a mano di ciò che la raccolta non può copiare |
 | **Memoria** | File di memoria raccolti e memoria dell'esportazione, pronti da copiare |
+| **Banco di prova** | Casi di prova per ogni skill, eseguiti con LM Studio sul PC o con l'API di Anthropic; esiti con versione, Marker Score e confronto affiancato |
+| **Libreria** | Prompt e istruzioni di progetto, con ricerca, etichette e importazione dalle istruzioni dei progetti |
+| **Ponte Obsidian** | Sintesi, verbali, istruzioni, libreria e conversazioni nella cartella `Scrinium/` del vault di Obsidian, dove li trova anche Socius |
 | **Esclusioni** | Regole per nome, link o etichetta, con l'elenco di ciò che colpiscono |
 
-Il resto del progetto (banco di prova delle skill, LM Studio, ponte con Obsidian e Socius) è in [SPEC.md](SPEC.md).
+Ogni skill si scarica anche come preset per LM Studio. Il progetto completo è in [SPEC.md](SPEC.md).
 
 ## Per cominciare
 

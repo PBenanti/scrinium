@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = '0.3.1';
+  var VERSION = '0.4.0';
 
   /* ---------- testo */
 
@@ -983,13 +983,17 @@
       upsert(ledger, dkey, { tipo: 'digest', titolo: dname.replace(/\.md$/, ''), path: 'chats/digests/' + dname, hashHarvest: dh, archivio: true }, when);
     }
 
+    // versione della skill di raccolta che ha lavorato
+    var rv = manifest.versioneRoutine || opts.routineVersion || '';
+    if (rv) stampRoutine(ledger, 'raccolta', rv, when);
+
     // verbale
     var report = harvestReport(manifest, S, when);
     var rname = 'harvests/' + stamp + '-' + when.slice(11, 16).replace(':', '') + '.md';
     writes.push({ path: rname, data: report });
     ledger.aggiornato = when;
     ledger.ultimaRaccolta = when;
-    ledger.importazioni.push({ data: when, tipo: 'raccolta', modalita: manifest.modalita || '', verbale: rname,
+    ledger.importazioni.push({ data: when, tipo: 'raccolta', modalita: manifest.modalita || '', verbale: rname, versioneRoutine: rv || undefined,
       skill: S.skill.nuove.length + S.skill.aggiornate.length, artifact: S.artifact.nuovi.length + S.artifact.aggiornati.length,
       memoria: S.memoria.nuovi.length + S.memoria.aggiornati.length, progetti: S.progetti.nuovi.length + S.progetti.aggiornati.length, sintesi: S.sintesi.length, esclusi: S.esclusi.length });
     writes.push({ path: 'ledger.json', data: JSON.stringify(ledger, null, 1) });
@@ -1092,6 +1096,143 @@
     return R;
   }
 
+
+  /* ---------- versioni delle skill di Scrinium installate negli account */
+
+  function compareVersions(a, b) {
+    var x = String(a || '0').split('.').map(Number), y = String(b || '0').split('.').map(Number);
+    for (var i = 0; i < 3; i++) { var d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0 ? -1 : 1; }
+    return 0;
+  }
+
+  /* Registra nel ledger quale versione della skill ha lavorato (campo in testa al file). */
+  function stampRoutine(ledger, nome, versione, when) {
+    ledger.routine = ledger.routine || {};
+    ledger.routine[nome] = { versione: versione, data: when || new Date().toISOString() };
+    return ledger.routine[nome];
+  }
+
+  /* Avvisi per il Quadro: skill più vecchie dell'app o senza versione. */
+  function routineWarnings(ledger, appVersion) {
+    var out = [], R = ledger.routine || {};
+    var usedHarvest = (ledger.importazioni || []).some(function (i) { return i.tipo === 'raccolta'; });
+    // la verifica delle skill installate la fa solo la skill di ripristino
+    var usedRestore = Object.keys(ledger.items || {}).some(function (k) { var it = ledger.items[k]; return it.hashPersonal || it.hashRestore === 'personale'; });
+    [['raccolta', 'scrinium-raccolta', 'account d\'ateneo'], ['ripristino', 'scrinium-ripristino', 'account personale']].forEach(function (r) {
+      var st = R[r[0]];
+      if (st && compareVersions(st.versione, appVersion) < 0) out.push({ routine: r[0], skill: r[1], account: r[2], versione: st.versione, app: appVersion });
+      else if (!st && ((r[0] === 'raccolta' && usedHarvest) || (r[0] === 'ripristino' && usedRestore))) out.push({ routine: r[0], skill: r[1], account: r[2], versione: '', app: appVersion });
+    });
+    return out;
+  }
+
+  /* ---------- banco di prova delle skill e preset per LM Studio */
+
+  /* Prompt di sistema da una skill: SKILL.md e i riferimenti testuali, entro un limite di caratteri.
+     files: [{ path, text }]. Gli script non servono a un modello senza strumenti e restano fuori. */
+  function skillSystemPrompt(name, files, opts) {
+    opts = opts || {};
+    var max = opts.maxChars || 60000;
+    var main = files.filter(function (f) { return f.path.toLowerCase() === 'skill.md'; })[0];
+    var fm = parseFrontmatter(main ? main.text : '');
+    var head = 'Segui le istruzioni della skill «' + (fm.fields.name || name) + '»' + (fm.fields.description ? ' (' + fm.fields.description + ')' : '') + '.\n'
+      + 'Lavori senza strumenti: niente file, niente codice da eseguire. Dove la skill chiede di produrre un file, restituisci il contenuto nel testo della risposta.\n\n';
+    var parts = [head + '=== SKILL.md ===\n' + fm.body.trim()];
+    var used = parts[0].length, inclusi = ['SKILL.md'], esclusi = [], troncati = [];
+    files.filter(function (f) { return f !== main; }).sort(function (a, b) { return a.path.localeCompare(b.path); }).forEach(function (f) {
+      if (!/\.(md|txt|json|ya?ml|csv)$/i.test(f.path) || /(^|\/)scripts?\//i.test(f.path)) { esclusi.push(f.path); return; }
+      var block = '\n\n=== ' + f.path + ' ===\n' + String(f.text).trim();
+      if (used + block.length > max) {
+        var room = max - used - 200;
+        if (room > 2000) { parts.push(block.slice(0, room) + '\n[…]'); used += room; troncati.push(f.path); }
+        else esclusi.push(f.path);
+        return;
+      }
+      parts.push(block); used += block.length; inclusi.push(f.path);
+    });
+    return { prompt: parts.join(''), inclusi: inclusi, esclusi: esclusi, troncati: troncati, caratteri: used };
+  }
+
+  /* Preset di LM Studio (file .preset.json, da importare dal menu dei preset). */
+  function lmStudioPreset(name, prompt, opts) {
+    opts = opts || {};
+    return {
+      identifier: 'scrinium-' + slug(name, 40),
+      name: 'Scrinium · ' + name,
+      changed: true,
+      description: opts.description || ('Skill «' + name + '» da Scrinium'),
+      operation: { fields: [{ key: 'llm.prediction.systemPrompt', value: prompt }] },
+      load: { fields: [] }
+    };
+  }
+
+  function caseMd(c) {
+    return frontmatter({ scrinium: 'caso', titolo: c.titolo, skill: c.skill, attese: c.attese || '', creato: c.creato || new Date().toISOString() }) + '\n' + String(c.testo || '').trim() + '\n';
+  }
+  function parseCase(text, path) {
+    var p = parseFrontmatter(text || '');
+    return { path: path || '', titolo: p.fields.titolo || (path || '').split('/').pop().replace(/\.md$/, ''), skill: p.fields.skill || '', attese: p.fields.attese || '', creato: p.fields.creato || '', testo: p.body.trim() };
+  }
+
+  /* Indicatori ricavati dal testo di un esito: parole, e il Marker Score se la skill lo riporta. */
+  function indicators(text) {
+    var t = String(text || '');
+    var out = { parole: (t.match(/[\p{L}\p{N}’']+/gu) || []).length };
+    var m = /marker\s*score[^\n\d]{0,40}(\d+(?:[.,]\d+)?)(?:[^\n\d]{0,40}(\d+(?:[.,]\d+)?))?/i.exec(t);
+    if (m) { out.markerPre = parseFloat(m[1].replace(',', '.')); if (m[2]) out.markerPost = parseFloat(m[2].replace(',', '.')); }
+    return out;
+  }
+
+  function resultPath(skillFolder, caso, when, versione) {
+    return 'banco/' + skillFolder + '/esiti/' + when.slice(0, 19).replace(/[:T]/g, '-') + '-' + slug(caso, 40) + '-' + String(versione || '').slice(0, 8) + '.md';
+  }
+  function resultMd(r) {
+    var ind = indicators(r.testo);
+    return frontmatter({ scrinium: 'esito', caso: r.caso, skill: r.skill, versione: String(r.versione || '').slice(0, 12), motore: r.motore, modello: r.modello, data: r.data, secondi: r.secondi, parole: ind.parole, marker_pre: ind.markerPre, marker_post: ind.markerPost }) + '\n' + String(r.testo || '').trim() + '\n';
+  }
+  function parseResult(text, path) {
+    var p = parseFrontmatter(text || '');
+    var f = p.fields;
+    return { path: path || '', caso: f.caso || '', skill: f.skill || '', versione: f.versione || '', motore: f.motore || '', modello: f.modello || '', data: f.data || '', secondi: f.secondi ? +f.secondi : null, parole: f.parole ? +f.parole : null, markerPre: f.marker_pre ? +f.marker_pre : null, markerPost: f.marker_post ? +f.marker_post : null, testo: p.body.trim() };
+  }
+
+  /* ---------- libreria di prompt e di istruzioni */
+
+  function libraryMd(e) {
+    return frontmatter({ scrinium: 'libreria', titolo: e.titolo, tipo: e.tipo || 'prompt', etichette: (e.etichette || []).filter(Boolean), origine: e.origine || '', aggiornato: e.aggiornato || new Date().toISOString() }) + '\n' + String(e.testo || '').trim() + '\n';
+  }
+  function parseLibrary(text, path) {
+    var p = parseFrontmatter(text || ''), f = p.fields;
+    var tags = String(f.etichette || '').replace(/^\[|\]$/g, '').split(',').map(function (x) { return x.trim().replace(/^"|"$/g, ''); }).filter(Boolean);
+    return { path: path || '', titolo: f.titolo || (path || '').split('/').pop().replace(/\.md$/, ''), tipo: f.tipo || 'prompt', etichette: tags, origine: f.origine || '', aggiornato: f.aggiornato || '', testo: p.body.trim() };
+  }
+  function libraryPath(e) { return 'libreria/' + slug(e.titolo, 60) + '.md'; }
+
+  /* ---------- ponte con Obsidian (e quindi con Socius) */
+
+  /* Note da scrivere nella cartella Scrinium/ del vault di Obsidian: [{ path, text }]. */
+  function obsidianNote(kind, item) {
+    var tag = ['scrinium', kind];
+    if (kind === 'sintesi') {
+      return { path: 'Sintesi/' + fileName(item.nome.replace(/\.md$/, '')) + '.md', text: frontmatter({ fonte: 'Scrinium', tipo: 'sintesi delle conversazioni', settimana: item.nome.replace(/\.md$/, ''), tags: tag }) + '\n' + parseFrontmatter(item.text).body.trim() + '\n' };
+    }
+    if (kind === 'verbale') {
+      return { path: 'Verbali/' + fileName(item.nome.replace(/\.md$/, '')) + '.md', text: frontmatter({ fonte: 'Scrinium', tipo: 'verbale di raccolta', tags: tag }) + '\n' + parseFrontmatter(item.text).body.trim() + '\n' };
+    }
+    if (kind === 'progetto') {
+      return { path: 'Progetti/' + fileName(item.nome) + '.md', text: frontmatter({ fonte: 'Scrinium', tipo: 'istruzioni di progetto', progetto: item.nome, tags: tag }) + '\n# ' + item.nome + '\n\n' + (item.descrizione ? item.descrizione.trim() + '\n\n' : '') + '## Istruzioni\n\n' + (item.istruzioni ? item.istruzioni.trim() : '*Nessuna istruzione.*') + '\n' + (item.memoria ? '\n## Memoria del progetto\n\n' + item.memoria.trim() + '\n' : '') };
+    }
+    if (kind === 'conversazione') {
+      var p = parseFrontmatter(item.text);
+      var title = p.fields.titolo || item.nome;
+      return { path: 'Conversazioni/' + day(p.fields.creata || '') + ' ' + fileName(title) + '.md', text: frontmatter({ fonte: 'Scrinium', tipo: 'conversazione', titolo: title, creata: p.fields.creata, progetto: p.fields.progetto, link: p.fields.link, tags: tag }) + '\n' + p.body.trim() + '\n' };
+    }
+    if (kind === 'libreria') {
+      return { path: 'Libreria/' + fileName(item.titolo) + '.md', text: frontmatter({ fonte: 'Scrinium', tipo: item.tipo, tags: tag.concat(item.etichette || []) }) + '\n# ' + item.titolo + '\n\n' + item.testo.trim() + '\n' };
+    }
+    throw new Error('tipo di nota sconosciuto: ' + kind);
+  }
+
   /* ---------- lettura di uno ZIP (JSZip passato dall'esterno) */
 
   async function readZip(JSZip, bytes) {
@@ -1184,6 +1325,9 @@
     findSkills: findSkills, skillZipEntries: skillZipEntries, planSkillImport: planSkillImport,
     emptyRules: emptyRules, parseExclusions: parseExclusions, serializeExclusions: serializeExclusions, isExcluded: isExcluded,
     knowledgeMd: knowledgeMd, combineHash: combineHash, isHarvestPackage: isHarvestPackage, isoWeek: isoWeek, planHarvest: planHarvest, harvestReport: harvestReport, planAttachArtifact: planAttachArtifact, restorePlan: restorePlan, verifySkills: verifySkills,
+    compareVersions: compareVersions, stampRoutine: stampRoutine, routineWarnings: routineWarnings,
+    skillSystemPrompt: skillSystemPrompt, lmStudioPreset: lmStudioPreset, caseMd: caseMd, parseCase: parseCase, indicators: indicators, resultPath: resultPath, resultMd: resultMd, parseResult: parseResult,
+    libraryMd: libraryMd, parseLibrary: parseLibrary, libraryPath: libraryPath, obsidianNote: obsidianNote,
     readZip: readZip, isExportZip: isExportZip, decode: decode,
     esc: esc, mdToHtml: mdToHtml
   };
