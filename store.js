@@ -178,6 +178,25 @@
     var b = await this.readBytes(path);
     return b === null ? null : new TextDecoder('utf-8').decode(b);
   };
+  /* Cronologia di un percorso: gli ultimi commit che l'hanno toccato. */
+  GitHubVault.prototype.history = async function (path, n) {
+    var list = await this.api('/commits?path=' + encodeURIComponent(path) + '&sha=' + encodeURIComponent(this.branch) + '&per_page=' + (n || 20));
+    return list.map(function (c) { return { sha: c.sha, data: c.commit.author ? c.commit.author.date : '', messaggio: (c.commit.message || '').split('\n')[0] }; });
+  };
+  /* File sotto un prefisso com'erano in un commit: [{ path, sha }]. */
+  GitHubVault.prototype.filesAt = async function (commitSha, prefix) {
+    var commit = await this.api('/git/commits/' + commitSha);
+    var t = await this.api('/git/trees/' + commit.tree.sha + '?recursive=1');
+    return t.tree.filter(function (e) { return e.type === 'blob' && e.path.indexOf(prefix) === 0; }).map(function (e) { return { path: e.path, sha: e.sha }; });
+  };
+  GitHubVault.prototype.readBlob = async function (sha) {
+    var b = await this.api('/git/blobs/' + sha);
+    var bin = atob(b.content.replace(/\n/g, ''));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  };
+
   function b64(bytes) {
     var s = '', CH = 0x8000;
     for (var i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));

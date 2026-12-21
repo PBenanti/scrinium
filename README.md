@@ -24,9 +24,13 @@ Lo *scrinium* era la cassetta cilindrica in cui si custodivano i rotoli; per est
 | **Banco di prova** | Casi di prova per ogni skill, eseguiti con LM Studio sul PC o con l'API di Anthropic; esiti con versione, Marker Score e confronto affiancato |
 | **Libreria** | Prompt e istruzioni di progetto, con ricerca, etichette e importazione dalle istruzioni dei progetti |
 | **Ponte Obsidian** | Sintesi, verbali, istruzioni, libreria e conversazioni nella cartella `Scrinium/` del vault di Obsidian, dove li trova anche Socius |
+| **Cerca** | Una sola ricerca in conversazioni, sintesi, progetti, memoria, skill, libreria, documenti Word e pagine, con i risultati per tipo |
+| **Cronologia** | Decisioni, testi prodotti e questioni aperte di ogni progetto, dalle sintesi settimanali; anche nella scheda del progetto |
+| **Officina** | Modifica di una skill, prova sul banco, nuova versione per entrambi gli account, confronto riga per riga con le versioni precedenti e con quella dell'account personale |
+| **Piano di uscita** | Procedura per portare via tutto se l'account d'ateneo finisce, con il resoconto di ciò che manca |
 | **Esclusioni** | Regole per nome, link o etichetta, con l'elenco di ciò che colpiscono |
 
-Ogni skill si scarica anche come preset per LM Studio. Il progetto completo è in [SPEC.md](SPEC.md).
+Ogni skill si scarica anche come preset per LM Studio; dalle Impostazioni il vault intero si scarica in ZIP come copia di sicurezza. Il progetto completo è in [SPEC.md](SPEC.md).
 
 ## Per cominciare
 

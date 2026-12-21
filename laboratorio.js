@@ -83,6 +83,26 @@
     ]);
   }
 
+  /* Esegue dei casi con una versione della skill (quella del vault, o una bozza dell'Officina).
+     Restituisce le scritture degli esiti, senza scriverle. */
+  async function runBench(it, cases, opts) {
+    opts = opts || {};
+    var cfg = await engines();
+    var sp = C.skillSystemPrompt(it.titolo, opts.files || await U.skillTexts(it));
+    var folder = it.dir.split('/').pop(), versione = opts.versione || it.hashHarvest, writes = [];
+    for (var i = 0; i < cases.length; i++) {
+      if (opts.onStep) opts.onStep(i, cases.length);
+      var r = await runEngine(cfg, sp.prompt, cases[i].testo);
+      var when = new Date().toISOString();
+      writes.push({ path: C.resultPath(folder, cases[i].titolo, when, versione), data: C.resultMd({ caso: cases[i].titolo, skill: it.titolo, versione: versione, motore: r.motore, modello: r.modello, data: when, secondi: r.secondi, testo: r.testo }) });
+    }
+    return writes;
+  }
+  async function readCases(it) {
+    return (await readAll('banco/' + it.dir.split('/').pop() + '/casi/')).map(function (f) { return C.parseCase(f.text, f.path); });
+  }
+  SC.bench = { engines: engines, runEngine: runEngine, runBench: runBench, readCases: readCases, readAll: readAll, engineCard: engineCard };
+
   /* ---------- Banco di prova */
   SC.RENDER.banco = async function (box) {
     box.appendChild(U.head('Banco di prova', 'Casi di prova per ogni skill: lo stesso testo, passato a versioni diverse della skill, mostra se una modifica migliora o peggiora la resa.'));
@@ -188,17 +208,10 @@
       }
 
       async function runCases(cs, btn) {
-        cfg = await engines();
         U.busy(btn, true, 'Esecuzione…');
         var writes = [];
         try {
-          var sp = C.skillSystemPrompt(it.titolo, await U.skillTexts(it));
-          for (var i = 0; i < cs.length; i++) {
-            btn.textContent = 'Caso ' + (i + 1) + ' di ' + cs.length + '…';
-            var r = await runEngine(cfg, sp.prompt, cs[i].testo);
-            var when = new Date().toISOString();
-            writes.push({ path: C.resultPath(folder, cs[i].titolo, when, it.hashHarvest), data: C.resultMd({ caso: cs[i].titolo, skill: it.titolo, versione: it.hashHarvest, motore: r.motore, modello: r.modello, data: when, secondi: r.secondi, testo: r.testo }) });
-          }
+          writes = await runBench(it, cs, { onStep: function (i, n) { btn.textContent = 'Caso ' + (i + 1) + ' di ' + n + '…'; } });
           await U.write(writes, 'Scrinium: banco di prova di ' + it.titolo + ' (' + writes.length + ' esiti)');
           toast(writes.length === 1 ? 'Esito salvato.' : writes.length + ' esiti salvati.');
           render();

@@ -91,6 +91,34 @@ Prompt e istruzioni di progetto che funzionano, in un posto solo, da copiare nel
 
 **Ponte Obsidian** copia nel tuo vault di Obsidian, dentro la cartella `Scrinium/`, le sintesi settimanali, i verbali delle raccolte, istruzioni e memoria dei progetti, la libreria e, se lo scegli, le conversazioni complete. Ogni nota ha le etichette `scrinium` e il tipo; a ogni esportazione si aggiornano solo le note cambiate, e fuori da `Scrinium/` non si tocca nulla. In **Socius › Fonti** aggiungi la cartella `Scrinium` del vault di Obsidian: sintesi e istruzioni entrano nella memoria dell'opera e nella ricerca di Socius.
 
+## Cerca
+
+Una sola casella cerca in tutto il vault: conversazioni, sintesi settimanali, istruzioni e file dei progetti, memoria, skill, libreria, documenti Word e pagine degli artifact, verbali. Le parole si cercano tutte, una «frase tra virgolette» si cerca esatta. I risultati sono raggruppati per tipo; dal risultato di una skill si passa all'Officina. La prima ricerca prepara l'indice e richiede qualche secondo; il testo resta poi nel browser e si rilegge solo ciò che cambia.
+
+## Cronologia
+
+Per ogni progetto, la linea del tempo delle conversazioni con decisioni, testi prodotti e questioni aperte, ricavata dalle sintesi settimanali della raccolta. In alto, le ultime questioni aperte: il punto da cui riprendere. Una conversazione entra nel progetto quando la sintesi ne riporta il nome o quando l'esportazione la collega al progetto. La stessa cronologia è nella scheda di ogni progetto e si scarica in Markdown.
+
+## Officina delle skill
+
+Scegli una skill: a sinistra i suoi file, a destra l'editor. Le modifiche restano come bozza nel browser finché non le salvi o le scarti. «Prova la bozza sul banco» esegue i casi del banco di prova con la bozza al posto della skill; gli esiti compaiono nel Banco di prova con la versione «bozza…», accanto a quelli della versione del vault.
+
+«Salva come nuova versione» scrive la bozza nel vault. Poi scarica lo ZIP e caricalo nell'account d'ateneo; nell'account personale la porta il ripristino, oppure carichi lo stesso ZIP. Finché l'account d'ateneo ha la versione vecchia, la raccolta non la riporta nel vault e la scheda lo ricorda.
+
+«Confronta due versioni» mette a fronte, riga per riga, due qualunque tra la versione del vault, la bozza, una versione caricata da file e, con il vault su GitHub, le versioni precedenti registrate nella cronologia del vault. Le righe aggiunte sono in verde, quelle tolte in rosso.
+
+Per una skill divergente: scarica la sua versione dall'account personale, caricala con «Carica una versione» e confrontala. Se vuoi tenere quella dell'account personale, «Tieni la versione caricata» la salva come versione corrente; se vuoi tenere quella del vault, non serve fare nulla: il ripristino la riporterà nell'account personale.
+
+## Piano di uscita
+
+Se l'account d'ateneo sta per finire. In alto il resoconto: raccolta recente, esportazione con le conversazioni, artifact con il contenuto, progetti con istruzioni e file, skill e memoria nell'account personale. Ogni voce rossa dice che cosa manca e come rimediare; il resoconto si scarica in Markdown.
+
+Sotto, la procedura in sei passi, da spuntare: skill aggiornate, raccolta finale (modalità `finale`: tutti gli artifact senza limite per sessione; se la sessione non basta, scrivi «continua»), raccolta di ogni progetto, esportazione finale da importare per intero, ripristino finale, copia di sicurezza.
+
+## Copia di sicurezza
+
+In Impostazioni, «Scarica il vault in ZIP» scarica tutti i file del vault, ledger compreso, in un unico archivio da tenere su OneDrive. Contiene dati personali, anche di terzi: conservalo dove conservi gli altri documenti riservati.
+
 ## Esclusioni
 
 In **Esclusioni** stabilisci che cosa non deve entrare nel vault: per nome (titolo esatto), per link o per etichetta (un testo nel titolo, per esempio `#escludi`). Le regole valgono per la raccolta e per l'esportazione; la pagina mostra subito che cosa colpiscono. I file già entrati prima della regola restano nel vault.
