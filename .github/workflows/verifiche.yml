@@ -1,0 +1,16 @@
+name: Verifiche
+on:
+  push:
+  pull_request:
+jobs:
+  verifiche:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Guardia contro i dati nel repository pubblico
+        run: node scripts/guardia.js
+      - name: Prove del nucleo
+        run: for f in test/*.test.js; do node "$f" || exit 1; done
