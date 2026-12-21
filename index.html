@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scrinium</title>
+<meta name="theme-color" content="#E8E5DC">
+<meta name="description" content="Archivio e ponte tra l'account Claude d'ateneo e quello personale.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script>try { var t = localStorage.getItem('scrinium.tema'); if (t === 'chiaro' || t === 'scuro') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <button class="brand" data-go="quadro" title="Torna al quadro"><img src="icons/icon.svg" alt="" width="34" height="34">Scrinium</button>
+    <nav aria-label="Sezioni">
+      <button class="tab" data-view="quadro"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="7" height="7" rx="1"/><rect x="13.5" y="4" width="7" height="4.5" rx="1"/><rect x="13.5" y="11.5" width="7" height="8.5" rx="1"/><rect x="3.5" y="14" width="7" height="6" rx="1"/></svg><span>Quadro</span></button>
+      <button class="tab" data-view="importa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11"/><path d="M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4 15.5v3a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg><span>Importa</span></button>
+      <hr>
+      <button class="tab" data-view="conversazioni"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10H9l-5 4z"/><path d="M8 9.5h8"/><path d="M8 12.5h5"/></svg><span>Conversazioni</span></button>
+      <button class="tab" data-view="progetti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5h6l2 2.3h9v9.2a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/><path d="M3.5 7.5V5.2a1 1 0 0 1 1-1h4.2l1.8 2"/></svg><span>Progetti</span></button>
+      <button class="tab" data-view="skill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10l4 4v11a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5z"/><path d="M15 4.5v4h4"/><path d="M8.5 13h7"/><path d="M8.5 16.5h5"/></svg><span>Skill</span></button>
+      <button class="tab" data-view="artifact"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 8.5h17"/><path d="M9.5 13l-2 2 2 2"/><path d="M14.5 13l2 2-2 2"/></svg><span>Artifact</span></button>
+      <button class="tab" data-view="memoria"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5c3-1.2 6-1 9 1 3-2 6-2.2 9-1v13c-3-1.2-6-1-9 1-3-2-6-2.2-9-1z"/><path d="M12 6.5v13"/></svg><span>Memoria</span></button>
+      <hr>
+      <button class="tab" data-view="impostazioni"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg><span>Impostazioni</span></button>
+      <button class="tab" data-view="guida"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.4c-.8.4-1.2 1-1.2 1.8"/><path d="M12 17h.01"/></svg><span>Guida</span></button>
+    </nav>
+    <div class="side-foot">
+      <button class="small" id="aggiorna" hidden onclick="location.reload()">Versione nuova: ricarica</button>
+      <div class="status" id="stato-vault">Vault non collegato</div>
+      <div class="foot-row">
+        <button class="link" id="info" title="Informazioni e licenza"></button>
+        <button class="link" id="tema" title="Cambia tema">Tema</button>
+      </div>
+    </div>
+  </aside>
+  <main id="main">
+    <section class="view" id="view-quadro"></section>
+    <section class="view" id="view-importa" hidden></section>
+    <section class="view" id="view-conversazioni" hidden></section>
+    <section class="view" id="view-progetti" hidden></section>
+    <section class="view" id="view-skill" hidden></section>
+    <section class="view" id="view-artifact" hidden></section>
+    <section class="view" id="view-memoria" hidden></section>
+    <section class="view" id="view-impostazioni" hidden></section>
+    <section class="view" id="view-guida" hidden></section>
+  </main>
+</div>
+<dialog id="dlg"><form method="dialog" class="dlg-x"><button aria-label="Chiudi" title="Chiudi">×</button></form><div id="dlg-body"></div></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="vendor/jszip.min.js"></script>
+<script src="core.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
