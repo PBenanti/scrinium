@@ -130,6 +130,13 @@
       grid.appendChild(el('button', { class: 'stat', onclick: function () { show(t[2]); } }, [el('span', { class: 'num', text: String(x.totale) }), el('span', { class: 'lab', text: t[1] }), el('span', { class: 'states' }, parts)]));
     });
     box.appendChild(grid);
+    var RP = C.restorePlan(S.ledger);
+    var pend = RP.skill.length + RP.artifact.length + RP.artifactManuali.length + RP.memoria.length + RP.progetti.length;
+    if (pend) box.appendChild(el('div', { class: 'card' }, [
+      el('h3', { text: pend + ' elementi da portare nell\'account personale' }),
+      el('p', { class: 'muted', text: [RP.skill.length + ' skill', RP.artifact.length + RP.artifactManuali.length + ' artifact', RP.memoria.length + ' file di memoria', RP.progetti.length + ' progetti'].join(' · ') + (RP.divergenti.length ? ' · ' + RP.divergenti.length + ' cambiati nell\'account personale' : '') }),
+      el('button', { onclick: function () { show('ripristino'); }, text: 'Apri Ripristino' })
+    ]));
 
     var lr = S.ledger.ultimaRaccolta;
     var lrDays = lr ? Math.floor((Date.now() - Date.parse(lr)) / 86400000) : null;
@@ -738,7 +745,30 @@
   };
 
   /* ---------- Raccolta: verbali, sintesi, routine */
-  var ROUTINE_FILES = ['SKILL.md', 'scripts/raccogli.js', 'scripts/core.js', 'references/pacchetto.md'];
+  var ROUTINES = {
+    'scrinium-raccolta': ['SKILL.md', 'scripts/raccogli.js', 'scripts/core.js', 'references/pacchetto.md'],
+    'scrinium-ripristino': ['SKILL.md', 'scripts/ripristina.js', 'scripts/core.js']
+  };
+  function routineButton(name) {
+    var dl = el('button', { class: 'primary', text: 'Scarica la skill ' + name });
+    dl.onclick = async function () {
+      busy(dl, true, 'Preparazione…');
+      try {
+        var zip = new window.JSZip();
+        for (var i = 0; i < ROUTINES[name].length; i++) {
+          var r = await fetch('routines/' + name + '/' + ROUTINES[name][i], { cache: 'no-cache' });
+          if (!r.ok) throw new Error('file mancante: ' + ROUTINES[name][i]);
+          zip.file(name + '/' + ROUTINES[name][i], await r.arrayBuffer());
+        }
+        download(name + '.zip', await zip.generateAsync({ type: 'blob' }));
+      } catch (e) { toast(e.message, true); }
+      busy(dl, false);
+    };
+    return dl;
+  }
+  function promptBox(p) {
+    return el('div', { class: 'prompt' }, [el('strong', { text: p[0] }), el('div', { class: 'copybox' }, [el('pre', { class: 'pre', text: p[1] }), el('button', { class: 'small', onclick: function () { copy(p[1]); }, text: 'Copia' })])]);
+  }
   var PROMPTS = [
     ['Prima raccolta', 'Esegui la raccolta di Scrinium con la skill scrinium-raccolta, in modalità completa, e mandami il resoconto con i mancanti.'],
     ['Pianificazione settimanale', 'Pianifica la raccolta settimanale di Scrinium: ogni domenica sera, ora di Roma, esegui la skill scrinium-raccolta in modalità settimanale e mandami il resoconto.'],
@@ -751,25 +781,9 @@
       el('h3', { text: 'La skill di raccolta' }),
       el('p', { text: 'Si installa nell\'account d\'ateneo. Legge skill, artifact, memoria e conversazioni con gli strumenti di Claude e li scrive nel vault con un commit; se GitHub non è disponibile, ti consegna un pacchetto ZIP da trascinare in Importa.' })
     ]);
-    var dl = el('button', { class: 'primary', text: 'Scarica la skill scrinium-raccolta' });
-    dl.onclick = async function () {
-      busy(dl, true, 'Preparazione…');
-      try {
-        var zip = new window.JSZip();
-        for (var i = 0; i < ROUTINE_FILES.length; i++) {
-          var r = await fetch('routines/scrinium-raccolta/' + ROUTINE_FILES[i], { cache: 'no-cache' });
-          if (!r.ok) throw new Error('file mancante: ' + ROUTINE_FILES[i]);
-          zip.file('scrinium-raccolta/' + ROUTINE_FILES[i], await r.arrayBuffer());
-        }
-        download('scrinium-raccolta.zip', await zip.generateAsync({ type: 'blob' }));
-      } catch (e) { toast(e.message, true); }
-      busy(dl, false);
-    };
-    routine.appendChild(el('div', { class: 'row' }, [dl, el('span', { class: 'muted', text: 'Nell\'account d\'ateneo: Plugins (o Customize › Skills) › Add › Upload.' })]));
+    routine.appendChild(el('div', { class: 'row' }, [routineButton('scrinium-raccolta'), el('span', { class: 'muted', text: 'Nell\'account d\'ateneo: Plugins (o Customize › Skills) › Add › Upload.' })]));
     routine.appendChild(el('p', { text: 'Poi, in una conversazione dell\'account d\'ateneo, scrivi:' }));
-    PROMPTS.forEach(function (p) {
-      routine.appendChild(el('div', { class: 'prompt' }, [el('strong', { text: p[0] }), el('div', { class: 'copybox' }, [el('pre', { class: 'pre', text: p[1] }), el('button', { class: 'small', onclick: function () { copy(p[1]); }, text: 'Copia' })])]));
-    });
+    PROMPTS.forEach(function (p) { routine.appendChild(promptBox(p)); });
     box.appendChild(routine);
     if (needVault(box)) return;
 
@@ -793,6 +807,55 @@
     box.appendChild(el('div', { class: 'split' }, [list, viewer]));
     if (verb.length) list.querySelectorAll('.item')[0].click();
   };
+
+  /* ---------- Ripristino: che cosa resta da portare nell'account personale */
+  var PROMPTS_R = [
+    ['Ripristino', 'Ripristina da Scrinium con la skill scrinium-ripristino: mostrami prima il piano, poi procedi.'],
+    ['Solo verifica', 'Con la skill scrinium-ripristino controlla che cosa manca in questo account rispetto al vault di Scrinium, senza portare nulla.']
+  ];
+  RENDER.ripristino = function (box) {
+    box.appendChild(head('Ripristino', 'Che cosa resta da portare nell\'account personale, e la skill che lo fa.'));
+    var routine = el('div', { class: 'card' }, [
+      el('h3', { text: 'La skill di ripristino' }),
+      el('p', { text: 'Si installa nell\'account personale. Riconosce le skill già installate, consegna le altre pronte da salvare, ripubblica le pagine, importa i documenti come Docs, unisce la memoria e registra tutto nel vault. Prima di pubblicare o scrivere ti mostra il piano.' }),
+      el('div', { class: 'row' }, [routineButton('scrinium-ripristino'), el('span', { class: 'muted', text: 'Nell\'account personale: Plugins (o Customize › Skills) › Add › Upload.' })]),
+      el('p', { text: 'Poi, in una conversazione dell\'account personale, scrivi:' })
+    ]);
+    PROMPTS_R.forEach(function (p) { routine.appendChild(promptBox(p)); });
+    box.appendChild(routine);
+    if (needVault(box)) return;
+    var P = C.restorePlan(S.ledger);
+    var tot = P.skill.length + P.artifact.length + P.artifactManuali.length + P.memoria.length + P.progetti.length;
+    box.appendChild(el('p', { class: 'muted', text: tot ? tot + ' elementi da portare.' : 'Tutto ciò che è nel vault risulta già nell\'account personale.' }));
+    if (P.divergenti.length) box.appendChild(el('div', { class: 'card warn' }, [el('h3', { text: 'Cambiati nell\'account personale' }), el('p', { text: 'Queste skill sono diverse sia dal vault sia dall\'ultima versione portata: la skill di ripristino ti chiederà quale tenere. ' + P.divergenti.map(function (x) { return x.titolo; }).join(', ') })]));
+    function section(title, list, extra) {
+      if (!list.length) return;
+      var c = el('div', { class: 'card' }, [el('h3', { text: title + ' (' + list.length + ')' })]);
+      c.appendChild(el('table', { class: 'tbl' }, el('tbody', null, list.map(function (x) { return el('tr', null, [el('td', null, el('strong', { text: x.titolo })), el('td', null, badge(x.stato)), el('td', null, extra ? extra(x) : null)]); }))));
+      box.appendChild(c);
+    }
+    var MODO = { pagina: 'si ripubblica come artifact', docx: 'si importa come documento Docs', file: 'file da sistemare a mano' };
+    section('Skill', P.skill, function (x) { return el('button', { class: 'small ghost', onclick: function () { skillZip(S.ledger.items[x.id]).then(function (b) { download(x.dir.split('/').pop() + '.zip', b); }); }, text: 'Scarica ZIP' }); });
+    section('Artifact', P.artifact, function (x) { return el('span', { class: 'muted small-t', text: MODO[x.modo] || '' }); });
+    section('Artifact da completare a mano', P.artifactManuali, function (x) { return markWithLink(x); });
+    section('Memoria', P.memoria, function (x) { return el('span', { class: 'muted small-t', text: x.destinazione ? 'nella memoria: ' + x.destinazione : 'memoria in blocco: Settings › Your Claude › Start import' }); });
+    section('Progetti', P.progetti, function (x) { return el('button', { class: 'small ghost', onclick: function () { show('progetti'); }, text: 'Ricrea' }); });
+  };
+
+  /* Segna a mano un elemento come portato, con il link nell'account personale. */
+  function markWithLink(x) {
+    var inp = el('input', { type: 'url', placeholder: 'link nell\'account personale (facoltativo)', class: 'small-in' });
+    var b = el('button', { class: 'small', text: 'Segna come portato' });
+    b.onclick = async function () {
+      if (inp.value && !/^https:\/\/claude\.ai\//.test(inp.value)) { toast('Il link deve cominciare con https://claude.ai/', true); return; }
+      busy(b, true);
+      var L = clone(S.ledger);
+      C.markRestored(L, x.id, inp.value ? { linkPersonale: inp.value } : null);
+      try { await write([{ path: 'ledger.json', data: JSON.stringify(L, null, 1) }], 'Scrinium: «' + x.titolo + '» portato nell\'account personale'); S.ledger = L; toast('Registrato.'); show('ripristino'); }
+      catch (e) { busy(b, false); toast(e.message, true); }
+    };
+    return el('span', { class: 'row inline' }, [inp, b]);
+  }
 
   /* ---------- Esclusioni */
   RENDER.esclusioni = function (box) {

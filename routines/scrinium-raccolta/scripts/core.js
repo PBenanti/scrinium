@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = '0.2.0';
+  var VERSION = '0.3.0';
 
   /* ---------- testo */
 
@@ -417,6 +417,7 @@
     var it = ledger.items[id];
     if (!it) return null;
     it.hashRestore = it.hashHarvest;
+    delete it.hashPersonal;
     it.ripristinato = when || new Date().toISOString();
     if (extra) Object.keys(extra).forEach(function (k) { it[k] = extra[k]; });
     it.stato = stateOf(it);
@@ -983,6 +984,60 @@
     return out.join('\n') + '\n';
   }
 
+
+  /* ---------- ripristino nell'account personale (fase 3) */
+
+  var DA_PORTARE = { 'nuovo': 1, 'da-aggiornare': 1, 'manuale': 1, 'divergente': 1 };
+
+  /* Che cosa resta da portare nell'account personale, per tipo. */
+  function restorePlan(ledger) {
+    var P = { skill: [], artifact: [], artifactManuali: [], memoria: [], progetti: [], divergenti: [] };
+    var hasMemFiles = Object.keys(ledger.items).some(function (k) { return k.indexOf('memory:') === 0 && k !== 'memory:account' && !ledger.items[k].rimosso; });
+    Object.keys(ledger.items).sort().forEach(function (k) {
+      var it = ledger.items[k];
+      if (!DA_PORTARE[it.stato]) return;
+      if (it.stato === 'divergente') P.divergenti.push(it);
+      if (it.tipo === 'skill') P.skill.push({ id: k, titolo: it.titolo, dir: it.dir, files: it.files || [], stato: it.stato });
+      else if (it.tipo === 'artifact') {
+        var has = it.files && it.files.length && !it.soloLink;
+        var kind = !has ? 'manuale' : (it.files.some(function (f) { return /\.docx$/i.test(f); }) ? 'docx' : (it.files.some(function (f) { return /\.html?$/i.test(f); }) ? 'pagina' : 'file'));
+        (has ? P.artifact : P.artifactManuali).push({ id: k, titolo: it.titolo, dir: it.dir || '', files: it.files || [], formato: it.formato || '', modo: kind, link: it.link || '', linkPersonale: it.linkPersonale || '', stato: it.stato });
+      } else if (it.tipo === 'memory') {
+        if (k === 'memory:account' && hasMemFiles) return; // i file raccolti sostituiscono la memoria in blocco dell'esportazione
+        P.memoria.push({ id: k, titolo: it.titolo, path: it.path, destinazione: k === 'memory:account' ? '' : '/' + it.titolo.replace(/^\/+/, ''), stato: it.stato });
+      } else if (it.tipo === 'project') P.progetti.push({ id: k, titolo: it.titolo, dir: it.dir, stato: it.stato });
+    });
+    return P;
+  }
+
+  /* Confronta le skill installate nell'account personale (copia sincronizzata) con il vault.
+     installed: [{ name, files: [{ path, data }] }]. Aggiorna il ledger; restituisce il resoconto. */
+  async function verifySkills(ledger, installed, opts) {
+    opts = opts || {};
+    var when = opts.when || new Date().toISOString();
+    var byFolder = {};
+    installed.forEach(function (s) { byFolder[slug(s.name, 64)] = s; });
+    var R = { allineate: [], divergenti: [], daAggiornare: [], mancanti: [], giaAllineate: [] };
+    var keys = Object.keys(ledger.items).filter(function (k) { return k.indexOf('skill:') === 0 && !ledger.items[k].escluso; });
+    for (var i = 0; i < keys.length; i++) {
+      var it = ledger.items[keys[i]];
+      var inst = byFolder[keys[i].slice(6)];
+      if (!inst) { R.mancanti.push(it.titolo); continue; }
+      var h = await hashFiles(inst.files);
+      if (h === it.hashHarvest) {
+        if (it.hashRestore === h && !it.hashPersonal) R.giaAllineate.push(it.titolo);
+        else { markRestored(ledger, keys[i], null, when); R.allineate.push(it.titolo); }
+      } else if (it.hashRestore && h === it.hashRestore) {
+        R.daAggiornare.push(it.titolo); // nell'account personale c'è la versione precedente
+      } else {
+        // diversa sia dal vault sia dall'ultima versione portata: cambiata nell'account personale
+        if (!it.hashRestore) it.hashRestore = 'personale';
+        it.hashPersonal = h; it.stato = stateOf(it); R.divergenti.push(it.titolo);
+      }
+    }
+    return R;
+  }
+
   /* ---------- lettura di uno ZIP (JSZip passato dall'esterno) */
 
   async function readZip(JSZip, bytes) {
@@ -1068,7 +1123,7 @@
     planExportImport: planExportImport, projectFiles: projectFiles, projectDossier: projectDossier, resumeMessage: resumeMessage, recreateSteps: recreateSteps,
     findSkills: findSkills, skillZipEntries: skillZipEntries, planSkillImport: planSkillImport,
     emptyRules: emptyRules, parseExclusions: parseExclusions, serializeExclusions: serializeExclusions, isExcluded: isExcluded,
-    knowledgeMd: knowledgeMd, combineHash: combineHash, isHarvestPackage: isHarvestPackage, isoWeek: isoWeek, planHarvest: planHarvest, harvestReport: harvestReport, planAttachArtifact: planAttachArtifact,
+    knowledgeMd: knowledgeMd, combineHash: combineHash, isHarvestPackage: isHarvestPackage, isoWeek: isoWeek, planHarvest: planHarvest, harvestReport: harvestReport, planAttachArtifact: planAttachArtifact, restorePlan: restorePlan, verifySkills: verifySkills,
     readZip: readZip, isExportZip: isExportZip, decode: decode,
     esc: esc, mdToHtml: mdToHtml
   };
