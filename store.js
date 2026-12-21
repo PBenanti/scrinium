@@ -106,25 +106,45 @@
     this.label = 'GitHub ' + cfg.owner + '/' + cfg.repo;
     this.tree = null;
   }
+  GitHubVault.prototype.headers = function () {
+    return { 'Authorization': 'Bearer ' + this.token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' };
+  };
   GitHubVault.prototype.api = async function (path, opts) {
     opts = opts || {};
     var r = await fetch('https://api.github.com/repos/' + this.owner + '/' + this.repo + path, {
       method: opts.method || 'GET',
-      headers: { 'Authorization': 'Bearer ' + this.token, 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' },
+      headers: this.headers(),
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       cache: 'no-store'
     });
     if (r.status === 404 && opts.allow404) return null;
     if (!r.ok) {
       var t = ''; try { t = (await r.json()).message || ''; } catch (e) { /* niente */ }
-      throw new Error('GitHub ' + r.status + (t ? ': ' + t : ''));
+      throw new Error(explain(r.status, t, this.owner + '/' + this.repo));
     }
     return r.status === 204 ? null : r.json();
   };
+  /* Messaggi comprensibili per gli errori più comuni del token. */
+  function explain(status, msg, full) {
+    if (status === 401) return 'GitHub non accetta il token: è sbagliato, incompleto o scaduto. Creane uno nuovo e incollalo per intero.';
+    if (status === 403 && /personal access token|not accessible/i.test(msg)) return 'Il token vede ' + full + ' ma non può scriverci: nelle impostazioni del token, alla voce «Repository permissions», imposta «Contents» su «Read and write».';
+    if (status === 404) return 'Il token non vede ' + full + '. Nelle impostazioni del token, alla voce «Repository access», scegli «Only select repositories» e aggiungi ' + full.split('/')[1] + '; controlla anche proprietario e nome del repository.';
+    return 'GitHub ' + status + (msg ? ': ' + msg : '');
+  }
+  /* Verifica in tre passi: il token è valido, vede il repository, può scriverci. */
   GitHubVault.prototype.check = async function () {
-    var info = await this.api('');
-    if (!info.permissions || !info.permissions.push) throw new Error('Il token non ha il permesso di scrittura su ' + this.owner + '/' + this.repo + '.');
-    if (!info.private) throw new Error('Il repository ' + this.owner + '/' + this.repo + ' è pubblico: il vault deve essere privato.');
+    var full = this.owner + '/' + this.repo;
+    var me = await fetch('https://api.github.com/user', { headers: this.headers(), cache: 'no-store' });
+    if (me.status === 401) throw new Error(explain(401, '', full));
+    var info = await this.api('', { allow404: true });
+    if (!info) {
+      var login = '';
+      try { login = (await me.json()).login || ''; } catch (e) { /* niente */ }
+      throw new Error((login ? 'Il token è valido (utente ' + login + '), ma non vede ' + full + '. ' : '') + explain(404, '', full).replace(/^Il token non vede [^.]+\. /, ''));
+    }
+    if (!info.private) throw new Error('Il repository ' + full + ' è pubblico: il vault deve essere privato.');
+    // prova di scrittura: un oggetto vuoto, non collegato a nessun commit, che GitHub poi elimina da sé
+    await this.api('/git/blobs', { method: 'POST', body: { content: '', encoding: 'utf-8' } });
     return info;
   };
   GitHubVault.prototype.head = async function () {
