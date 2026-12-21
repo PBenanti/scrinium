@@ -47,8 +47,12 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
   }
+  var HELP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.4c-.8.4-1.2 1-1.2 1.8"/><path d="M12 17h.01"/></svg>';
   function head(title, sub) {
-    return el('header', { class: 'vhead' }, [el('h1', { text: title }), sub ? el('p', { class: 'sub', text: sub }) : null]);
+    var view = S.view;
+    var help = view !== 'guida' ? el('button', { class: 'help', title: 'Apri la guida a questa sezione', onclick: function () { S.guidaAncora = view; show('guida'); } }) : null;
+    if (help) { help.innerHTML = HELP_ICON; help.appendChild(document.createTextNode('Guida')); }
+    return el('header', { class: 'vhead' }, [el('div', null, [el('h1', { text: title }), sub ? el('p', { class: 'sub', text: sub }) : null]), help]);
   }
   var STATI = {
     'nuovo': 'nuovo', 'allineato': 'allineato', 'da-aggiornare': 'da aggiornare', 'divergente': 'divergente',
@@ -113,60 +117,80 @@
     var box = $('#view-' + view);
     clear(box);
     try { history.replaceState(null, '', '#' + view); } catch (e) { /* niente */ }
+    navCounts();
+    $('#main').scrollTop = 0;
     Promise.resolve(RENDER[view](box)).catch(function (e) { box.appendChild(el('div', { class: 'card bad' }, el('p', { text: 'Errore: ' + e.message }))); console.error(e); });
   }
 
+  /* Numero di elementi da portare nell'account personale, accanto a Ripristino. */
+  function navCounts() {
+    var t = document.querySelector('.tab[data-view="ripristino"]'); if (!t) return;
+    var old = t.querySelector('.count'); if (old) old.remove();
+    if (!S.vault) return;
+    var RP = C.restorePlan(S.ledger), n = RP.skill.length + RP.artifact.length + RP.artifactManuali.length + RP.memoria.length + RP.progetti.length;
+    if (n) t.appendChild(el('span', { class: 'count', title: n + ' elementi da portare nell\'account personale', text: String(n) }));
+  }
+
   /* ---------- Quadro */
+  var TIPI = [['chat', 'Conversazioni', 'conversazioni'], ['project', 'Progetti', 'progetti'], ['skill', 'Skill', 'skill'], ['artifact', 'Artifact', 'artifact'], ['memory', 'Memoria', 'memoria']];
+  var ORDINE = ['allineato', 'nuovo', 'da-aggiornare', 'divergente', 'manuale', 'escluso', 'rimosso'];
   RENDER.quadro = async function (box) {
     box.appendChild(head('Quadro', 'Che cosa c\'è nel vault e che cosa resta da portare nell\'account personale.'));
-    if (needVault(box)) { box.appendChild(fase0Card()); return; }
+    if (needVault(box)) { box.appendChild(fase0Card(false)); return; }
     var c = C.counts(S.ledger);
-    var tipi = [['chat', 'Conversazioni', 'conversazioni'], ['project', 'Progetti', 'progetti'], ['skill', 'Skill', 'skill'], ['artifact', 'Artifact', 'artifact'], ['memory', 'Memoria', 'memoria']];
-    var grid = el('div', { class: 'stats' });
-    tipi.forEach(function (t) {
-      var x = c[t[0]] || { totale: 0 };
-      var parts = Object.keys(STATI).filter(function (s) { return x[s]; }).map(function (s) { return el('span', { class: 'mini' }, [badge(s), ' ' + x[s]]); });
-      if (t[0] === 'chat' && x.totale) parts = [el('span', { class: 'mini muted', text: 'archivio consultabile' })];
-      grid.appendChild(el('button', { class: 'stat', onclick: function () { show(t[2]); } }, [el('span', { class: 'num', text: String(x.totale) }), el('span', { class: 'lab', text: t[1] }), el('span', { class: 'states' }, parts)]));
-    });
-    box.appendChild(grid);
-    C.routineWarnings(S.ledger, C.VERSION).forEach(function (w) {
-      box.appendChild(el('div', { class: 'card warn' }, [
-        el('h3', { text: 'Skill ' + w.skill + ' da ricaricare' }),
-        el('p', { text: 'Nell\'' + w.account + ' la skill ' + (w.versione ? 'è alla versione ' + w.versione : 'è di una versione precedente alla 0.4.0') + ', l\'app alla ' + w.app + '. Scaricala di nuovo e ricaricala in quell\'account (Plugins › la skill › sostituisci, oppure Add › Upload).' }),
-        el('button', { onclick: function () { show(w.routine === 'raccolta' ? 'raccolta' : 'ripristino'); }, text: w.routine === 'raccolta' ? 'Apri Raccolta' : 'Apri Ripristino' })
-      ]));
+
+    // che cosa fare adesso
+    var todo = [];
+    C.routineWarnings(S.ledger, C.ROUTINE_MIN).forEach(function (w) {
+      todo.push(['warn', 'Ricarica la skill ' + w.skill, 'Nell\'' + w.account + ' la skill ' + (w.versione ? 'è alla versione ' + w.versione : 'è di una versione precedente alla 0.4.0') + '; questa versione dell\'app ha bisogno almeno della ' + w.app + '. Scaricala di nuovo e sostituiscila in quell\'account.', w.routine === 'raccolta' ? 'raccolta' : 'ripristino', w.routine === 'raccolta' ? 'Apri Raccolta' : 'Apri Ripristino']);
     });
     var RP = C.restorePlan(S.ledger);
     var pend = RP.skill.length + RP.artifact.length + RP.artifactManuali.length + RP.memoria.length + RP.progetti.length;
-    if (pend) box.appendChild(el('div', { class: 'card' }, [
-      el('h3', { text: pend + ' elementi da portare nell\'account personale' }),
-      el('p', { class: 'muted', text: [RP.skill.length + ' skill', RP.artifact.length + RP.artifactManuali.length + ' artifact', RP.memoria.length + ' file di memoria', RP.progetti.length + ' progetti'].join(' · ') + (RP.divergenti.length ? ' · ' + RP.divergenti.length + ' cambiati nell\'account personale' : '') }),
-      el('button', { onclick: function () { show('ripristino'); }, text: 'Apri Ripristino' })
-    ]));
-
+    if (pend) {
+      var parts = [[RP.skill.length, 'skill'], [RP.artifact.length + RP.artifactManuali.length, 'artifact'], [RP.memoria.length, 'file di memoria'], [RP.progetti.length, RP.progetti.length === 1 ? 'progetto' : 'progetti']].filter(function (x) { return x[0]; }).map(function (x) { return x[0] + ' ' + x[1]; });
+      todo.push([RP.divergenti.length ? 'bad' : '', 'Porta ' + pend + ' elementi nell\'account personale', parts.join(', ') + '.' + (RP.divergenti.length ? ' ' + RP.divergenti.length + (RP.divergenti.length === 1 ? ' skill è cambiata' : ' skill sono cambiate') + ' anche nell\'account personale: scegli quale versione tenere nell\'Officina.' : ''), 'ripristino', 'Apri Ripristino']);
+    }
     var lr = S.ledger.ultimaRaccolta;
     var lrDays = lr ? Math.floor((Date.now() - Date.parse(lr)) / 86400000) : null;
-    if (!lr || lrDays > 8) {
-      box.appendChild(el('div', { class: 'card warn' }, [
-        el('h3', { text: lr ? 'Ultima raccolta ' + lrDays + ' giorni fa' : 'Nessuna raccolta ancora' }),
-        el('p', { text: lr ? 'La raccolta settimanale non è arrivata: controlla l\'attività pianificata nell\'account d\'ateneo.' : 'Installa la skill di raccolta nell\'account d\'ateneo: porta nel vault skill, artifact, memoria e progetti senza passaggi a mano.' }),
-        el('button', { onclick: function () { show('raccolta'); }, text: 'Apri Raccolta' })
-      ]));
-    }
+    if (!lr || lrDays > 8) todo.push(['warn', lr ? 'L\'ultima raccolta è di ' + lrDays + ' giorni fa' : 'Fai la prima raccolta', lr ? 'La raccolta settimanale non è arrivata: controlla l\'attività pianificata nell\'account d\'ateneo.' : 'Installa la skill di raccolta nell\'account d\'ateneo: porta nel vault skill, artifact, memoria e progetti senza passaggi a mano.', 'raccolta', 'Apri Raccolta']);
     var last = S.ledger.importazioni.filter(function (i) { return i.tipo === 'esportazione' && i.conversazioni && (i.conversazioni.nuove + i.conversazioni.aggiornate + i.conversazioni.invariate) > 0; }).slice(-1)[0];
     var giorni = last ? Math.floor((Date.now() - Date.parse(last.data)) / 86400000) : null;
-    if (!last || giorni >= 30) {
-      box.appendChild(el('div', { class: 'card warn' }, [
-        el('h3', { text: last ? 'Ultima esportazione ' + giorni + ' giorni fa' : 'Nessuna esportazione importata' }),
-        el('p', { text: 'Nell\'account d\'ateneo apri Settings › Privacy › «Export data». Arriva un\'email con un indice: trascinalo in Importa, che ti mostra i link ai file veri da scaricare entro 24 ore; poi trascina in Importa tutti quei file insieme.' }),
-        el('button', { onclick: function () { show('importa'); }, text: 'Vai a Importa' })
-      ]));
-    }
+    if (!last || giorni >= 30) todo.push(['', last ? 'Rinnova l\'esportazione: l\'ultima è di ' + giorni + ' giorni fa' : 'Importa un\'esportazione dell\'account d\'ateneo', 'Settings › Privacy › «Export data». Trascina in Importa l\'indice che arriva per email, scarica i file indicati entro 24 ore e trascinali tutti insieme.', 'importa', 'Apri Importa']);
+    box.appendChild(el('h2', { text: 'Da fare' }));
+    var td = el('div', { class: 'todo' });
+    if (!todo.length) td.appendChild(el('p', { class: 'todo-empty', text: 'Niente da fare: il vault è aggiornato e l\'account personale è allineato.' }));
+    todo.forEach(function (t) {
+      td.appendChild(el('div', { class: 'todo-row ' + t[0] }, [el('div', null, [el('h3', { text: t[1] }), el('p', { text: t[2] })]), el('button', { onclick: function () { show(t[3]); }, text: t[4] })]));
+    });
+    box.appendChild(td);
+
+    // lo scaffale: per ogni tipo, quanti elementi e in quale stato
+    box.appendChild(el('h2', { text: 'Nel vault' }));
+    var shelf = el('div', { class: 'shelf' });
+    TIPI.forEach(function (t) {
+      var x = c[t[0]] || { totale: 0 };
+      var bar = el('div', { class: 'bar', role: 'img' }), legend = el('div', { class: 'shelf-legend' }), desc = [];
+      if (t[0] === 'chat') {
+        if (x.totale) bar.appendChild(el('span', { class: 'b-archivio', style: 'width:100%' }));
+        legend.appendChild(el('span', { text: x.totale ? 'archivio da consultare: non si ripristinano' : 'arrivano con l\'esportazione' }));
+        desc.push(x.totale + ' conversazioni in archivio');
+      } else ORDINE.forEach(function (st) {
+        if (!x[st]) return;
+        bar.appendChild(el('span', { class: 'b-' + st, style: 'width:' + (100 * x[st] / x.totale).toFixed(2) + '%' }));
+        legend.appendChild(el('span', null, [badge(st), ' ' + x[st]]));
+        desc.push(x[st] + ' ' + (STATI[st] || st));
+      });
+      if (!x.totale && t[0] !== 'chat') legend.appendChild(el('span', { text: 'ancora nessuno' }));
+      bar.setAttribute('aria-label', t[1] + ': ' + (desc.join(', ') || 'nessuno'));
+      shelf.appendChild(el('button', { class: 'shelf-row', onclick: function () { show(t[2]); } }, [el('span', { class: 'shelf-name', text: t[1] }), el('span', { class: 'shelf-num', text: String(x.totale) }), bar, legend]));
+    });
+    box.appendChild(shelf);
+
     var imp = S.ledger.importazioni.slice(-8).reverse();
-    var list = el('div', { class: 'card' }, [el('h3', { text: 'Ultime importazioni' })]);
-    if (!imp.length) list.appendChild(el('p', { class: 'muted', text: 'Nessuna ancora.' }));
-    else list.appendChild(el('table', { class: 'tbl' }, [el('tbody', null, imp.map(function (i) {
+    box.appendChild(el('h2', { text: 'Ultime importazioni' }));
+    var list = el('div', { class: 'card' });
+    if (!imp.length) list.appendChild(el('p', { class: 'muted', text: 'Nessuna ancora: comincia da Raccolta o da Importa.' }));
+    else list.appendChild(el('table', { class: 'tbl' }, [el('thead', null, el('tr', null, [el('th', { text: 'Data' }), el('th', { text: 'Che cosa è entrato nel vault' })])), el('tbody', null, imp.map(function (i) {
       var what = i.tipo === 'esportazione'
         ? 'Esportazione: ' + (i.conversazioni.nuove + i.conversazioni.aggiornate) + ' conversazioni nuove o aggiornate, ' + (i.progetti.nuovi + i.progetti.aggiornati) + ' progetti'
         : i.tipo === 'raccolta'
@@ -175,10 +199,10 @@
       return el('tr', null, [el('td', { class: 'nowrap', text: C.fmtDate(i.data) }), el('td', { text: what })]);
     }))]));
     box.appendChild(list);
-    box.appendChild(fase0Card());
+    box.appendChild(fase0Card(true));
   };
 
-  function fase0Card() {
+  function fase0Card(fold) {
     var items = [
       ['export', 'Nell\'account d\'ateneo esiste Settings › Privacy › «Export data»'],
       ['github', 'Nell\'account d\'ateneo si può collegare GitHub'],
@@ -187,9 +211,12 @@
       ['policy', 'Policy d\'ateneo: consente di copiare anche i materiali con dati degli studenti'],
       ['email', 'L\'account personale è su un indirizzo email personale']
     ];
-    var card = el('div', { class: 'card' }, [el('h3', { text: 'Fase 0 — verifiche' })]);
+    var card = el('details', { class: 'fold' }, [el('summary', { text: 'Verifiche iniziali' })]);
     ST.kv.get('fase0').then(function (st) {
       st = st || { policy: true, email: true };
+      var done = items.filter(function (it) { return st[it[0]]; }).length;
+      card.firstChild.textContent = 'Verifiche iniziali (' + done + ' di ' + items.length + ')';
+      if (!fold || done < items.length) card.open = true;
       items.forEach(function (it) {
         var cb = el('input', { type: 'checkbox' });
         cb.checked = !!st[it[0]];
@@ -1036,9 +1063,66 @@
   };
 
   /* ---------- Guida */
+  /* La guida è docs/MANUALE.md: ogni «## » è una sezione. Un commento <!-- vista: x --> la collega alla vista x
+     (ancora e pulsante «Apri»), <!-- gruppo: Nome --> apre un gruppo nell'indice. Le figure stanno in docs/img/. */
+  function parseGuide(md) {
+    var parts = md.replace(/\r/g, '').split(/^## /m), intro = parts.shift(), out = [], gruppo = '';
+    var gi = /<!--\s*gruppo:\s*(.*?)\s*-->/.exec(intro); if (gi) gruppo = gi[1];
+    parts.forEach(function (p) {
+      var nl = p.indexOf('\n'), title = p.slice(0, nl).trim(), body = p.slice(nl + 1);
+      var v = /<!--\s*vista:\s*([a-z]+)\s*-->/.exec(body), g = /<!--\s*gruppo:\s*(.*?)\s*-->/.exec(body);
+      if (g) gruppo = g[1];
+      out.push({ titolo: title, id: v ? v[1] : C.slug(title, 40), vista: v ? v[1] : '', gruppo: gruppo, corpo: body.replace(/^.*<!--.*-->.*$\n?/gm, '') });
+    });
+    return { intro: intro.replace(/^#\s.*$/m, '').replace(/^.*<!--.*-->.*$\n?/gm, '').trim(), sezioni: out };
+  }
   RENDER.guida = async function (box) {
     var r = await fetch('docs/MANUALE.md', { cache: 'no-cache' });
-    box.appendChild(el('div', { class: 'md guide', html: C.mdToHtml(await r.text()) }));
+    var G = parseGuide(await r.text());
+    var dims = {};
+    try { (await (await fetch('docs/img/dimensioni.txt', { cache: 'no-cache' })).text()).split('\n').forEach(function (l) { var m = l.split(' '); if (m.length === 3) dims[m[0]] = m; }); } catch (e) { /* niente: le figure si caricano comunque */ }
+    box.appendChild(head('Guida', 'Come si usa Scrinium, sezione per sezione. Ogni vista ha in alto il collegamento alla sua parte della guida.'));
+    var q = el('input', { type: 'search', placeholder: 'Cerca nella guida', 'aria-label': 'Cerca nella guida' });
+    var ol = el('ol'), toc = el('nav', { class: 'toc', 'aria-label': 'Indice della guida' }, [q, ol]);
+    var guide = el('div', { class: 'guide md' });
+    if (G.intro) guide.appendChild(el('section', { id: 'g-intro', html: C.mdToHtml(G.intro).replace(/src="img\//g, 'src="docs/img/') }));
+    var links = {}, secs = [], lastGroup = null;
+    G.sezioni.forEach(function (x) {
+      if (x.gruppo !== lastGroup) { ol.appendChild(el('li', { class: 'toc-group', text: x.gruppo })); lastGroup = x.gruppo; }
+      var a = el('a', { href: '#guida', text: x.titolo });
+      a.onclick = function (e) { e.preventDefault(); sec.scrollIntoView({ block: 'start' }); };
+      ol.appendChild(el('li', null, a)); links[x.id] = a;
+      var html = C.mdToHtml(x.corpo).replace(/src="img\//g, 'src="docs/img/');
+      var sec = el('section', { id: 'g-' + x.id }, [el('h2', { text: x.titolo })]);
+      if (x.vista && RENDER[x.vista] && x.vista !== 'guida') sec.appendChild(el('p', { class: 'gopen' }, el('button', { class: 'small', onclick: function () { show(x.vista); }, text: 'Apri ' + x.titolo })));
+      var div = el('div', { html: html });
+      div.querySelectorAll('blockquote').forEach(function (b) { var n = el('div', { class: 'note' + (/^\s*<strong>Attenzione/.test(b.innerHTML) ? ' attenzione' : ''), html: b.innerHTML }); b.replaceWith(n); });
+      while (div.firstChild) sec.appendChild(div.firstChild);
+      guide.appendChild(sec); secs.push({ x: x, sec: sec, text: C.normalize(x.titolo + ' ' + x.corpo) });
+    });
+    guide.querySelectorAll('figure img').forEach(function (img) {
+      var dm = dims[img.getAttribute('src').split('/').pop()];
+      if (dm) { img.setAttribute('width', dm[1]); img.setAttribute('height', dm[2]); }
+      img.title = 'Ingrandisci';
+      img.onclick = function () { var d = clear($('#dlg-body')); $('#dlg').classList.add('zoom'); d.appendChild(el('img', { src: img.src, alt: img.alt })); $('#dlg').showModal(); };
+    });
+    var empty = el('p', { class: 'guide-empty', hidden: true, text: 'Nessuna sezione contiene queste parole.' });
+    guide.appendChild(empty);
+    q.oninput = function () {
+      var words = C.normalize(q.value).split(/\s+/).filter(Boolean), n = 0;
+      secs.forEach(function (s) { var hit = words.every(function (w) { return s.text.indexOf(w) >= 0; }); s.sec.hidden = !hit; links[s.x.id].parentNode.hidden = !hit; if (hit) n++; });
+      empty.hidden = n > 0;
+      ol.querySelectorAll('.toc-group').forEach(function (g) { var nx = g.nextElementSibling, any = false; while (nx && !nx.classList.contains('toc-group')) { if (!nx.hidden) any = true; nx = nx.nextElementSibling; } g.hidden = !any; });
+    };
+    box.appendChild(el('div', { class: 'guide-wrap' }, [toc, guide]));
+    if ('IntersectionObserver' in window) {
+      var io = new IntersectionObserver(function (ents) {
+        ents.forEach(function (e) { if (e.isIntersecting) { Object.keys(links).forEach(function (k) { links[k].classList.toggle('on', 'g-' + k === e.target.id); }); } });
+      }, { root: $('#main'), rootMargin: '0px 0px -75% 0px' });
+      secs.forEach(function (s) { io.observe(s.sec); });
+    }
+    var anchor = S.guidaAncora; S.guidaAncora = null;
+    if (anchor && $('#g-' + anchor)) setTimeout(function () { $('#g-' + anchor).scrollIntoView({ block: 'start' }); }, 30);
   };
 
   /* ---------- Informazioni */
@@ -1080,6 +1164,8 @@
     var dark = cur ? cur === 'scuro' : matchMedia('(prefers-color-scheme: dark)').matches;
     setTheme(dark ? 'chiaro' : 'scuro');
   };
+  $('#dlg').addEventListener('close', function () { $('#dlg').classList.remove('zoom'); });
+  $('#cerca-rapida').onsubmit = function (e) { e.preventDefault(); var i = $('#cerca-rapida input'); S.cercaQuery = i.value; i.value = ''; show('cerca'); };
   $('#info').textContent = 'Scrinium ' + C.VERSION;
   $('#info').onclick = about;
   document.querySelectorAll('[data-view]').forEach(function (b) { b.onclick = function () { show(b.dataset.view); }; });

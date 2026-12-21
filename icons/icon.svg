@@ -1,29 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#245866"/><stop offset="1" stop-color="#173A44"/></linearGradient>
-    <linearGradient id="br" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7A4D18"/><stop offset=".45" stop-color="#C9893A"/><stop offset=".7" stop-color="#B07228"/><stop offset="1" stop-color="#6B4214"/></linearGradient>
-    <linearGradient id="pa" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#D2C097"/><stop offset=".5" stop-color="#F7EEDA"/><stop offset="1" stop-color="#C6B387"/></linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22466B"/><stop offset="1" stop-color="#122A42"/></linearGradient>
+    <linearGradient id="br" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2C4F74"/><stop offset=".45" stop-color="#6E97C0"/><stop offset=".7" stop-color="#4F7AA6"/><stop offset="1" stop-color="#243F5E"/></linearGradient>
+    <linearGradient id="pa" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#C9D2DC"/><stop offset=".5" stop-color="#F7F9FB"/><stop offset="1" stop-color="#BAC5D1"/></linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
   <!-- interno del cilindro -->
-  <ellipse cx="256" cy="214" rx="126" ry="40" fill="#2A1D0E"/>
+  <ellipse cx="256" cy="214" rx="126" ry="40" fill="#0E1C2B"/>
   <!-- rotoli -->
   <rect x="168" y="104" width="54" height="150" rx="8" fill="url(#pa)"/>
-  <ellipse cx="195" cy="106" rx="27" ry="10" fill="#EFE3C6" stroke="#A98E5A" stroke-width="3"/>
-  <ellipse cx="195" cy="106" rx="8" ry="3" fill="#7E6538"/>
+  <ellipse cx="195" cy="106" rx="27" ry="10" fill="#EEF2F6" stroke="#8496AA" stroke-width="3"/>
+  <ellipse cx="195" cy="106" rx="8" ry="3" fill="#5D6F84"/>
   <rect x="230" y="74" width="54" height="180" rx="8" fill="url(#pa)"/>
-  <ellipse cx="257" cy="76" rx="27" ry="10" fill="#EFE3C6" stroke="#A98E5A" stroke-width="3"/>
-  <ellipse cx="257" cy="76" rx="8" ry="3" fill="#7E6538"/>
+  <ellipse cx="257" cy="76" rx="27" ry="10" fill="#EEF2F6" stroke="#8496AA" stroke-width="3"/>
+  <ellipse cx="257" cy="76" rx="8" ry="3" fill="#5D6F84"/>
   <rect x="292" y="118" width="48" height="136" rx="8" fill="url(#pa)"/>
-  <ellipse cx="316" cy="120" rx="24" ry="9" fill="#EFE3C6" stroke="#A98E5A" stroke-width="3"/>
-  <ellipse cx="316" cy="120" rx="7" ry="3" fill="#7E6538"/>
+  <ellipse cx="316" cy="120" rx="24" ry="9" fill="#EEF2F6" stroke="#8496AA" stroke-width="3"/>
+  <ellipse cx="316" cy="120" rx="7" ry="3" fill="#5D6F84"/>
   <!-- titulus appeso al rotolo centrale -->
-  <path d="M257 84 C 250 110, 236 124, 226 140" stroke="#8C2A1E" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-  <rect x="206" y="138" width="40" height="22" rx="3" transform="rotate(-10 226 149)" fill="#A8322A"/>
+  <path d="M257 84 C 250 110, 236 124, 226 140" stroke="#7E2E2A" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+  <rect x="206" y="138" width="40" height="22" rx="3" transform="rotate(-10 226 149)" fill="#A8403A"/>
   <!-- corpo: il bordo anteriore copre il fondo dei rotoli -->
   <path d="M130 214 a126 40 0 0 0 252 0 v176 c0 30 -56 50 -126 50 s-126 -20 -126 -50 z" fill="url(#br)"/>
-  <ellipse cx="256" cy="214" rx="126" ry="40" fill="none" stroke="#E2A956" stroke-width="6"/>
-  <path d="M130 282 c0 30 56 50 126 50 s126 -20 126 -50" fill="none" stroke="#E2A956" stroke-width="7" opacity=".9"/>
-  <path d="M130 360 c0 30 56 50 126 50 s126 -20 126 -50" fill="none" stroke="#E2A956" stroke-width="7" opacity=".9"/>
-  <circle cx="256" cy="348" r="15" fill="#F1C27A" stroke="#6B4214" stroke-width="4"/>
+  <ellipse cx="256" cy="214" rx="126" ry="40" fill="none" stroke="#A9C8E6" stroke-width="6"/>
+  <path d="M130 282 c0 30 56 50 126 50 s126 -20 126 -50" fill="none" stroke="#A9C8E6" stroke-width="7" opacity=".9"/>
+  <path d="M130 360 c0 30 56 50 126 50 s126 -20 126 -50" fill="none" stroke="#A9C8E6" stroke-width="7" opacity=".9"/>
+  <circle cx="256" cy="348" r="15" fill="#DCE8F4" stroke="#22405F" stroke-width="4"/>
 </svg>

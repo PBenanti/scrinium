@@ -1,6 +1,6 @@
 # Scrinium — documento di progetto
 
-*Archivio e ponte tra l'account Claude d'ateneo e l'account Claude personale. Versione 0.6, 21 dicembre 2026. Da collocare come `SPEC.md` nel repository `PBenanti/scrinium` e da consegnare a Claude Code (modello Claude Fable 5.2) per lo sviluppo.*
+*Archivio e ponte tra l'account Claude d'ateneo e l'account Claude personale. Versione 0.7, 21 dicembre 2026. Da collocare come `SPEC.md` nel repository `PBenanti/scrinium` e da consegnare a Claude Code (modello Claude Fable 5.2) per lo sviluppo.*
 
 Il nome viene dallo *scrinium*, la cassetta cilindrica in cui si custodivano i rotoli e, per estensione, l'ufficio della cancelleria imperiale che conservava gli atti. Alternativa possibile: *Traditio*.
 
@@ -174,6 +174,7 @@ Ogni fase termina con una verifica tua prima di passare alla successiva.
 | **3. Ripristino** | Skill `scrinium-ripristino` con `ripristina.js` (piano, verifica delle skill installate, pacchetti `.skill`, marcature), vista Ripristino nella console, stato `divergente` | Tre skill, cinque artifact HTML e un progetto ricreati nell'account personale; ledger `allineato` |
 | **4. Altre cose** | Banco di prova delle skill (LM Studio o API di Anthropic, esiti con versione e Marker Score, confronto), preset LM Studio dalla scheda di ogni skill, ponte Obsidian/Socius (cartella `Scrinium/`), libreria di prompt e istruzioni; in più, controllo delle versioni delle skill installate e degli aggiornamenti dell'app | Un preset LM Studio funzionante per humaniser-universal-it |
 | **5. Strumenti** | Ricerca unica (conversazioni, sintesi, memoria, skill, libreria, documenti Word e pagine, risultati per tipo); cronologia per progetto dalle sintesi settimanali; copia di sicurezza del vault in ZIP; officina delle skill (bozza, prova sul banco, nuova versione per entrambi gli account, confronto riga per riga anche con le versioni precedenti dalla cronologia di GitHub, scelta tra le versioni divergenti); piano di uscita (raccolta `finale`, esportazione finale, resoconto di ciò che manca) | Una skill divergente risolta dall'officina; il resoconto di uscita senza voci rosse |
+| **6. Interfaccia e guida** | Sistema visivo in blu e grigio (palette, scala tipografica, segnature degli stati uguali ovunque, tema scuro), barra laterale per gruppi d'uso con ricerca rapida e conteggio del ripristino, Quadro con «Da fare» e scaffale degli stati; guida riscritta con indice, ricerca, figure ingrandibili e collegamenti dalle viste; schermate generate da un vault dimostrativo con dati inventati | Ogni vista leggibile in chiaro, in scuro e su schermo stretto; la guida si apre alla sezione della vista da cui la si chiama |
 
 ## 11. Rischi e avvertenze
 

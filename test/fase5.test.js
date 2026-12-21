@@ -83,3 +83,24 @@ function f(p, d) { return { path: p, data: typeof d === 'string' ? enc.encode(d)
   assert.ok(/✗ Esportazione recente/.test(C.exitReportMd(R, '2026-12-23T12:00:00Z')));
   console.log('fase 5: tutte le prove superate');
 })().catch(function (e) { console.error(e); process.exit(1); });
+
+/* fase 6: figure nella guida */
+(function () {
+  var C6 = require('../core.js'), a6 = require('assert');
+  var h = C6.mdToHtml('Testo prima.\n![Il Quadro con lo *scaffale*](img/quadro.webp)\nTesto dopo.');
+  a6.ok(/<p>Testo prima.<\/p>\n<figure><img src="img\/quadro.webp" alt="Il Quadro con lo \*scaffale\*" loading="lazy"><figcaption>Il Quadro con lo <em>scaffale<\/em><\/figcaption><\/figure>\n<p>Testo dopo.<\/p>/.test(h), h);
+  a6.ok(!/<img/.test(C6.mdToHtml('![x](javascript:alert(1))')));
+  console.log('figure della guida: prove superate');
+})();
+
+/* fase 6: un aggiornamento della sola interfaccia non chiede di ricaricare le skill */
+(function () {
+  var C7 = require('../core.js'), a7 = require('assert');
+  var L = C7.newLedger(); L.importazioni = [{ tipo: 'raccolta' }];
+  C7.stampRoutine(L, 'raccolta', '0.5.0', '2026-12-21T10:00:00Z');
+  a7.deepStrictEqual(C7.routineWarnings(L, C7.ROUTINE_MIN), []);
+  a7.ok(C7.compareVersions(C7.VERSION, C7.ROUTINE_MIN) >= 0);
+  C7.stampRoutine(L, 'raccolta', '0.4.0', '2026-12-21T10:00:00Z');
+  a7.strictEqual(C7.routineWarnings(L, C7.ROUTINE_MIN)[0].app, C7.ROUTINE_MIN);
+  console.log('versione minima delle skill: prove superate');
+})();

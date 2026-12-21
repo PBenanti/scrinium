@@ -13,6 +13,9 @@ Il progetto completo è descritto in [SPEC.md](../SPEC.md). Qui la struttura del
 | `routines/scrinium-raccolta/` | La skill di raccolta: `SKILL.md` (procedura per Claude), `scripts/raccogli.js` (applica un pacchetto di raccolta a un clone del vault), `scripts/core.js` (copia identica del nucleo, controllata dalle prove), `references/pacchetto.md` (formato del pacchetto) |
 | `laboratorio.js` | Fase 4: banco di prova (motori LM Studio e API di Anthropic), libreria, ponte con Obsidian; usa gli strumenti che `app.js` espone in `window.Scrinium.ui` |
 | `strumenti.js` | Fase 5: ricerca unica, cronologia dalle sintesi, officina delle skill con confronto riga per riga (algoritmo di Myers nel nucleo), piano di uscita |
+| `style.css` | Sistema visivo: variabili di colore per il tema chiaro e scuro, scala tipografica, componenti; gli stati hanno una classe `st-<stato>` (segnatura) e `b-<stato>` (barra del Quadro) |
+| `docs/MANUALE.md`, `docs/img/` | La guida, letta anche dall'app: ogni «## » è una sezione; `<!-- vista: x -->` la collega alla vista x (ancora e pulsante «Apri»), `<!-- gruppo: Nome -->` apre un gruppo dell'indice. Le figure sono `![didascalia](img/nome.webp)`; `img/dimensioni.txt` ne dà le misure, perché la pagina riservi lo spazio prima che si carichino |
+| `scripts/vault-dimostrativo.js`, `scripts/vault-in-memoria.js`, `scripts/schermate.py` | Le schermate della guida: un vault con dati inventati, un vault in memoria che lo serve all'app, lo script Playwright che apre ogni vista e salva le figure. `python3 scripts/schermate.py` le rigenera tutte |
 | `sw.js` | Service worker «prima la rete»: l'app installata si aggiorna da sola e funziona senza rete |
 | `scripts/guardia.js` | Controllo in CI: nessun dato del vault nel repository pubblico |
 | `test/` | Prove del nucleo su un'esportazione sintetica |
@@ -84,6 +87,6 @@ node scripts/guardia.js
 for f in test/*.test.js; do node "$f"; done
 ```
 
-Le copie `routines/*/scripts/core.js` devono restare identiche a `core.js`: dopo ogni modifica del nucleo, `for d in routines/*/scripts; do cp core.js $d/core.js; done` (le prove lo verificano). Le skill già installate negli account vanno poi ricaricate dalla console.
+Le copie `routines/*/scripts/core.js` devono restare identiche a `core.js`: dopo ogni modifica del nucleo, `for d in routines/*/scripts; do cp core.js $d/core.js; done` (le prove lo verificano). Le skill già installate negli account vanno ricaricate solo quando si alza `ROUTINE_MIN` nel nucleo: è la versione minima che l'app chiede alle skill, distinta da `VERSION`, così un aggiornamento della sola interfaccia non obbliga a ricaricarle.
 
 Il formato dell'esportazione è ricostruito da fonti pubbliche e il parser è tollerante alle varianti. Va confermato su un'esportazione reale: le prove usano `test/fixture.js`, da aggiornare con la forma vera (anonimizzata) appena disponibile.
