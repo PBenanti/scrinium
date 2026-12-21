@@ -60,6 +60,8 @@ La sezione **Ripristino** della console mostra in ogni momento che cosa resta da
 
 Il messaggio **Solo verifica** fa il controllo senza portare nulla.
 
+Le due skill vanno usate in una conversazione su **claude.ai**, nel browser o nell'app: lì Claude lavora in un ambiente Linux con gli strumenti che servono (Git, Node, Python). In una sessione locale dell'app desktop su Windows mancano, e l'app avvisa di non trovare Git Bash: in quel caso la skill si ferma e chiede di ripetere la richiesta su claude.ai.
+
 ## Esclusioni
 
 In **Esclusioni** stabilisci che cosa non deve entrare nel vault: per nome (titolo esatto), per link o per etichetta (un testo nel titolo, per esempio `#escludi`). Le regole valgono per la raccolta e per l'esportazione; la pagina mostra subito che cosa colpiscono. I file già entrati prima della regola restano nel vault.
