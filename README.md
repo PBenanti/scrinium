@@ -8,6 +8,8 @@ Lo *scrinium* era la cassetta cilindrica in cui si custodivano i rotoli; per est
 
 **App:** https://pbenanti.github.io/scrinium/ 
 
+![Scrinium aperto sul Quadro, con dati dimostrativi](docs/img/insieme.webp)
+
 ## Che cosa fa
 
 | Sezione | Che cosa fa |
@@ -40,7 +42,7 @@ Servono un PC con Windows e il browser Edge o Chrome.
 2. In **Impostazioni** collega il vault `PBenanti/scrinium-vault` (privato): con un token GitHub limitato a quel repository, oppure con la cartella in cui l'hai clonato.
 3. In **Importa** trascina l'esportazione scaricata dall'account d'ateneo.
 
-Il resto è nel [manuale](docs/MANUALE.md), disponibile anche dentro l'app alla sezione **Guida**. La struttura del codice è in [docs/ARCHITETTURA.md](docs/ARCHITETTURA.md).
+Il resto è nella [guida](docs/MANUALE.md), con le schermate di ogni sezione, disponibile anche dentro l'app alla voce **Guida** e dal collegamento in alto a destra di ogni vista. La struttura del codice è in [docs/ARCHITETTURA.md](docs/ARCHITETTURA.md).
 
 ## Riservatezza
 

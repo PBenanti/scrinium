@@ -30,7 +30,7 @@
         }
         var kind = C.vaultKind(f.path);
         var fm = C.parseFrontmatter(text);
-        docs.push({ key: f.path, kind: kind.tipo, title: C.vaultTitle(f.path, text), text: fm.body, date: fm.fields.aggiornata || fm.fields.data || fm.fields.aggiornato || '' });
+        docs.push({ key: f.path, kind: kind.tipo, title: C.vaultTitle(f.path, text), raw: fm.body, text: fm.body.replace(/^#{1,6}\s+/gm, '').replace(/\*\*|__/g, '').replace(/^\s*[-*]\s+/gm, ''), date: fm.fields.aggiornata || fm.fields.data || fm.fields.aggiornato || '' });
         done++;
         if (progress && done % 25 === 0) progress(done, all.length);
       }
@@ -55,8 +55,8 @@
       var actions = [el('span', { class: 'muted small-t', text: d.key })];
       if (d.kind === 'skill') actions.push(el('button', { class: 'small ghost', onclick: function () { ST.kv.set('officina.skill', 'skill:' + d.key.split('/')[1]); SC.show('officina'); }, text: 'Apri nell\'Officina' }));
       reader.appendChild(el('div', { class: 'row between' }, actions));
-      reader.appendChild(el('h3', { text: d.title }));
-      reader.appendChild(/\.docx$|\.html?$/i.test(d.key) ? el('pre', { class: 'pre tall', text: d.text }) : el('div', { class: 'md', html: C.mdToHtml(d.text) }));
+      if (!/^\s*#\s/.test(d.raw)) reader.appendChild(el('h3', { text: d.title }));
+      reader.appendChild(/\.docx$|\.html?$/i.test(d.key) ? el('pre', { class: 'pre tall', text: d.raw }) : el('div', { class: 'md', html: C.mdToHtml(d.raw) }));
     }
     var timer;
     async function run() {
@@ -88,6 +88,7 @@
       });
     }
     q.oninput = function () { clearTimeout(timer); timer = setTimeout(run, 250); };
+    if (S.cercaQuery) { q.value = S.cercaQuery; S.cercaQuery = ''; run(); }
   };
 
   /* ---------- Cronologia dalle sintesi settimanali */
@@ -351,7 +352,7 @@
     if (U.needVault(box)) return;
     var rep = C.exitReport(S.ledger, S.projIndex);
     var st = (await ST.kv.get('uscita')) || {};
-    var warns = C.routineWarnings(S.ledger, C.VERSION);
+    var warns = C.routineWarnings(S.ledger, C.ROUTINE_MIN);
     var steps = [
       ['skill', 'Skill aggiornate', warns.length ? 'Ricarica: ' + warns.map(function (w) { return w.skill; }).join(', ') + '.' : 'Le due skill sono alla versione dell\'app.', null],
       ['raccolta', 'Raccolta finale nell\'account d\'ateneo', 'In una conversazione dell\'account d\'ateneo:', EXIT_PROMPTS.raccolta],

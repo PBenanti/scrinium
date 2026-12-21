@@ -8,7 +8,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = '0.5.0';
+  var VERSION = '0.6.0';
+  /* La versione minima delle due skill negli account: si alza solo quando cambia qualcosa che le riguarda,
+     così un aggiornamento della sola interfaccia non chiede di ricaricarle. */
+  var ROUTINE_MIN = '0.5.0';
 
   /* ---------- testo */
 
@@ -1502,8 +1505,10 @@
         continue;
       }
       if (/^---+\s*$/.test(l)) { out.push('<hr>'); i++; continue; }
+      var im = /^!\[([^\]]*)\]\(([A-Za-z0-9_.\/%-]+|https:\/\/[^)\s]+)\)\s*$/.exec(l);
+      if (im) { out.push('<figure><img src="' + esc(im[2]) + '" alt="' + esc(im[1]) + '" loading="lazy">' + (im[1] ? '<figcaption>' + inline(im[1]) + '</figcaption>' : '') + '</figure>'); i++; continue; }
       var para = [];
-      while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#{1,4}\s|`{3,}|\||>|\s*([-*]|\d+\.)\s+|\s*<\/?details>)/.test(lines[i])) para.push(lines[i++]);
+      while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#{1,4}\s|`{3,}|\||>|!\[|\s*([-*]|\d+\.)\s+|\s*<\/?details>)/.test(lines[i])) para.push(lines[i++]);
       if (!para.length) { para.push(lines[i++]); }
       out.push('<p>' + inline(para.join(' ')) + '</p>');
     }
@@ -1511,7 +1516,7 @@
   }
 
   return {
-    VERSION: VERSION,
+    VERSION: VERSION, ROUTINE_MIN: ROUTINE_MIN,
     normalize: normalize, parseQuery: parseQuery, search: search, snippet: snippet,
     slug: slug, fileName: fileName, day: day, fmtDate: fmtDate,
     frontmatter: frontmatter, parseFrontmatter: parseFrontmatter,
