@@ -1,6 +1,6 @@
 # Scrinium — documento di progetto
 
-*Archivio e ponte tra l'account Claude d'ateneo e l'account Claude personale. Versione 0.2, 21 dicembre 2026. Da collocare come `SPEC.md` nel repository `PBenanti/scrinium` e da consegnare a Claude Code (modello Claude Fable 5.2) per lo sviluppo.*
+*Archivio e ponte tra l'account Claude d'ateneo e l'account Claude personale. Versione 0.3, 21 dicembre 2026. Da collocare come `SPEC.md` nel repository `PBenanti/scrinium` e da consegnare a Claude Code (modello Claude Fable 5.2) per lo sviluppo.*
 
 Il nome viene dallo *scrinium*, la cassetta cilindrica in cui si custodivano i rotoli e, per estensione, l'ufficio della cancelleria imperiale che conservava gli atti. Alternativa possibile: *Traditio*.
 
@@ -81,14 +81,14 @@ In modalità GitHub il token resta nell'archivio del browser del PC su cui lo in
 
 ### 4.3 Le due routine Claude
 
-Sono due skill, scritte nel vault e installate ciascuna nell'account in cui serve. Fanno il lavoro che una web app non può fare da sola, perché solo Claude, dentro un account, vede gli artifact, la memoria e le skill di quell'account attraverso strumenti ufficiali.
+Sono due skill, con il codice nel repository pubblico `scrinium` (`routines/`, nessun dato) e scaricabili dalla console, installate ciascuna nell'account in cui serve. Fanno il lavoro che una web app non può fare da sola, perché solo Claude, dentro un account, vede gli artifact, la memoria e le skill di quell'account attraverso strumenti ufficiali.
 
 **Raccolta** (skill `scrinium-raccolta`, installata nell'account d'ateneo). Si esegue come attività pianificata settimanale (per esempio domenica sera) o su richiesta. Passi:
 
 1. apre il vault e legge `ledger.json` ed `exclusions.yaml`;
-2. **skill**: confronta la copia sincronizzata delle skill dell'account con il vault per hash; copia le cartelle nuove o modificate;
-3. **artifact**: elenca gli artifact propri modificati dopo l'ultima raccolta; per quelli HTML legge il documento e i file; per quelli tipizzati registra titolo e link e li segnala come «da esportare a mano» se non riesce a leggerli;
-4. **memoria**: legge tutti i file di memoria e li specchia in `memory/`;
+2. **skill**: copia dalla copia sincronizzata dell'account le sole skill proprie (`isOwn` nel manifest delle skill sincronizzate), lasciando fuori quelle di Anthropic e quelle condivise da altri; il vault registra una versione nuova quando l'impronta cambia;
+3. **artifact**: elenca gli artifact propri cambiati dopo l'ultima raccolta; i documenti (Docs) li esporta in Word direttamente su disco; le pagine HTML le copia intere fino a 400 righe (oltre, il testo dovrebbe passare per la conversazione: si scaricano a mano e si caricano nella console); per gli altri tipi registra titolo e link e li segnala come «da esportare a mano»;
+4. **memoria**: registra l'elenco completo dei file di memoria e copia quelli cambiati in `memory/account/`; i file tolti dall'account si tolgono dal vault;
 5. **conversazioni**: con gli strumenti di ricerca nelle chat passate produce la sintesi della settimana per progetto (decisioni prese, testi consegnati, questioni aperte), senza trascrizioni integrali;
 6. applica le esclusioni, aggiorna il ledger, scrive il verbale in `harvests/`, fa un unico commit;
 7. se GitHub non è disponibile nell'account d'ateneo, produce invece un **pacchetto di raccolta** ZIP con la stessa struttura e te lo consegna in chat; lo trascini nella console.
@@ -170,7 +170,7 @@ Ogni fase termina con una verifica tua prima di passare alla successiva.
 |---|---|---|
 | **0. Verifiche** (tu, 15 minuti) | Nell'account d'ateneo: esiste Settings › Privacy › «Export data»? GitHub è collegabile? Le attività pianificate sono disponibili? Già verificati: policy d'ateneo (consente anche i dati degli studenti) ed email personale dell'account personale | Le risposte annotate nel README del vault |
 | **1. Vault, importazione e ricreazione dei progetti** | Struttura del vault, console con importazione dell'esportazione ZIP e delle skill, ricerca, viste Quadro, Importa, Conversazioni, Progetti (con la funzione «Ricrea»), Skill, Artifact, Memoria, Guida | Un'esportazione reale importata e cercabile; un progetto ricreato con il pacchetto e la procedura guidata; le skill presenti con hash |
-| **2. Raccolta** | Skill `scrinium-raccolta`, ledger, esclusioni, verbale, fallback a pacchetto ZIP | Una raccolta completa senza intervento, con verbale leggibile ed esclusioni rispettate |
+| **2. Raccolta** | Skill `scrinium-raccolta` con `raccogli.js`, ledger, esclusioni (anche per l'esportazione), verbale con i mancanti, pacchetto ZIP di ripiego; nella console Raccolta, Esclusioni, anteprima e caricamento degli artifact | Una raccolta completa senza intervento, con verbale leggibile ed esclusioni rispettate |
 | **3. Ripristino** | Skill `scrinium-ripristino`, schede progetto, tabella dei link, viste Artifact, Progetti, Memoria | Tre skill, cinque artifact HTML e un progetto ricreati nell'account personale; ledger `allineato` |
 | **4. Altre cose** | Banco di prova delle skill, esportazione LM Studio, ponte Obsidian/Socius, libreria di prompt | Un preset LM Studio funzionante per humaniser-universal-it |
 

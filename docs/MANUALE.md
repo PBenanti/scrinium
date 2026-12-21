@@ -2,7 +2,7 @@
 
 Scrinium custodisce in un archivio tuo, il vault privato `scrinium-vault`, ciò che produci con Claude nell'account d'ateneo, e ti aiuta a ricrearlo nell'account personale. Il vault è fatto di file semplici: Markdown, JSON e le cartelle delle skill, leggibili anche con Obsidian.
 
-Questa è la versione della **fase 1**: importazione manuale, archivio, ricerca, skill e ricreazione dei progetti. La raccolta automatica dall'interno dell'account d'ateneo arriva con la fase 2.
+Questa è la versione della **fase 2**: oltre all'importazione manuale, all'archivio, alle skill e alla ricreazione dei progetti, c'è la **raccolta** automatica dall'interno dell'account d'ateneo.
 
 ## Per cominciare
 
@@ -13,6 +13,33 @@ Questa è la versione della **fase 1**: importazione manuale, archivio, ricerca,
 **Repository GitHub** (consigliato, nulla da installare). Su GitHub crea un token *fine-grained* limitato al solo repository `scrinium-vault`, con il permesso «Contents: Read and write», e incollalo in Impostazioni. Scrinium controlla che il repository sia privato e che il token possa scrivere. Ogni importazione diventa un solo commit.
 
 **Cartella sul computer**. Clona `scrinium-vault` con GitHub Desktop (per esempio in Documenti) e scegli quella cartella. Scrinium scrive i file; il commit e il push li fai tu con GitHub Desktop.
+
+## La raccolta dall'account d'ateneo
+
+La raccolta è una skill, `scrinium-raccolta`, che si installa nell'account d'ateneo. Con gli strumenti di Claude legge le tue skill, i tuoi artifact, la memoria e le conversazioni recenti e li scrive nel vault con un commit. Non tocca nulla nell'account.
+
+1. In **Raccolta** premi **Scarica la skill scrinium-raccolta** e caricala nell'account d'ateneo: Plugins (o Customize › Skills) › Add › Upload.
+2. In una conversazione dell'account d'ateneo incolla il messaggio **Prima raccolta** (c'è il pulsante Copia). La prima volta Claude chiede di collegare il repository `scrinium-vault`.
+3. Poi incolla il messaggio **Pianificazione settimanale**: da lì in avanti la raccolta parte da sola ogni domenica sera e ti manda un resoconto.
+4. Per un progetto, apri una conversazione **dentro** quel progetto e incolla il messaggio **Raccolta di un progetto**: Claude copia le istruzioni e i file di conoscenza che vede.
+
+Che cosa entra nel vault a ogni raccolta:
+
+| Contenuto | Come |
+| --- | --- |
+| Skill | Solo le tue (non quelle di Anthropic né quelle condivise da altri), con una versione nuova quando cambiano |
+| Documenti (Docs) | Esportati in Word, senza passare dal testo della conversazione |
+| Pagine (artifact HTML) | Intere fino a 400 righe; le più lunghe le scarichi tu dal menu dell'artifact e le carichi in **Artifact › Carica il file** |
+| Altri artifact (Slides, Sheets, Design…) | Titolo e link; il file lo esporti dal suo editor e lo carichi allo stesso modo |
+| Memoria | I file cambiati; quelli tolti dall'account si tolgono anche dal vault |
+| Conversazioni | Una sintesi settimanale: decisioni, testi prodotti, questioni aperte. Le conversazioni complete arrivano con l'esportazione |
+| Progetti | Istruzioni e file di conoscenza, con la raccolta di un progetto |
+
+Ogni raccolta lascia un **verbale** nella sezione **Raccolta**, con i **mancanti**: ciò che non è stato possibile copiare e va completato a mano. Se GitHub non è disponibile, Claude consegna un **pacchetto di raccolta** ZIP: trascinalo in **Importa**.
+
+## Esclusioni
+
+In **Esclusioni** stabilisci che cosa non deve entrare nel vault: per nome (titolo esatto), per link o per etichetta (un testo nel titolo, per esempio `#escludi`). Le regole valgono per la raccolta e per l'esportazione; la pagina mostra subito che cosa colpiscono. I file già entrati prima della regola restano nel vault.
 
 ## Importare l'esportazione dell'account d'ateneo
 
@@ -51,7 +78,7 @@ Apri la skill in **Skill** e premi **Scarica lo ZIP per claude.ai**: lo ZIP ha g
 
 ## Artifact e memoria
 
-Dall'esportazione arrivano solo titolo e link degli artifact: il loro contenuto entrerà nel vault con la raccolta della fase 2. La sezione **Memoria** mostra la memoria dell'account d'ateneo; il pulsante **Copia il testo** la prepara per il flusso d'importazione della memoria dell'account personale.
+La sezione **Artifact** elenca tutti gli artifact: dall'esportazione arrivano titolo e link, dalla raccolta il contenuto. Le pagine si aprono in **Anteprima**, isolate dal resto dell'app; **Scarica** dà lo ZIP dei file; **Carica il file** completa a mano un artifact di cui c'è solo il titolo. La sezione **Memoria** mostra i file di memoria raccolti e la memoria dell'esportazione; **Copia il testo** la prepara per il flusso d'importazione dell'account personale.
 
 ## Gli stati
 
@@ -61,6 +88,8 @@ Dall'esportazione arrivano solo titolo e link degli artifact: il loro contenuto 
 | da fare a mano | richiede un tuo passaggio (progetti, artifact) |
 | allineato | l'account personale ha la stessa versione del vault |
 | da aggiornare | è cambiato nell'account d'ateneo dopo l'ultimo passaggio |
+| escluso | colpito da una regola di esclusione: non entra nel vault |
+| rimosso | tolto dall'account d'ateneo (file di memoria) |
 
 ## Riservatezza
 
@@ -71,6 +100,5 @@ Dall'esportazione arrivano solo titolo e link degli artifact: il loro contenuto 
 
 ## Prossime fasi
 
-- **Fase 2, raccolta**: una skill nell'account d'ateneo che ogni settimana copia nel vault skill, artifact, memoria, file dei progetti e una sintesi delle conversazioni.
 - **Fase 3, ripristino**: una skill nell'account personale che ripubblica gli artifact, propone le skill e aggiorna la memoria.
 - **Fase 4**: banco di prova delle skill, preset per LM Studio, ponte con Obsidian e Socius.

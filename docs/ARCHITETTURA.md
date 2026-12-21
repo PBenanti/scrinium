@@ -1,6 +1,6 @@
 # Architettura di Scrinium
 
-Il progetto completo è descritto in [SPEC.md](../SPEC.md). Qui la struttura del codice della fase 1.
+Il progetto completo è descritto in [SPEC.md](../SPEC.md). Qui la struttura del codice (fasi 1 e 2).
 
 ## File
 
@@ -8,7 +8,8 @@ Il progetto completo è descritto in [SPEC.md](../SPEC.md). Qui la struttura del
 | --- | --- |
 | `core.js` | Nucleo senza dipendenze dal browser: lettura dell'esportazione di claude.ai, Markdown delle conversazioni, ledger, piano delle scritture, skill, pacchetto e dossier dei progetti, ricerca, Markdown → HTML. Gira anche in Node per le prove |
 | `store.js` | Accesso al vault: cartella locale (File System Access API) o repository GitHub (API REST, un commit per importazione); archivio del browser (IndexedDB) per impostazioni e copia locale del testo |
-| `app.js` | Interfaccia: Quadro, Importa, Conversazioni, Progetti con «Ricrea», Skill, Artifact, Memoria, Impostazioni, Guida |
+| `app.js` | Interfaccia: Quadro, Raccolta, Importa, Conversazioni, Progetti con «Ricrea», Skill, Artifact, Memoria, Esclusioni, Impostazioni, Guida |
+| `routines/scrinium-raccolta/` | La skill di raccolta: `SKILL.md` (procedura per Claude), `scripts/raccogli.js` (applica un pacchetto di raccolta a un clone del vault), `scripts/core.js` (copia identica del nucleo, controllata dalle prove), `references/pacchetto.md` (formato del pacchetto) |
 | `sw.js` | Service worker «prima la rete»: l'app installata si aggiorna da sola e funziona senza rete |
 | `scripts/guardia.js` | Controllo in CI: nessun dato del vault nel repository pubblico |
 | `test/` | Prove del nucleo su un'esportazione sintetica |
@@ -22,6 +23,14 @@ Nessuna fase di build, nessun pacchetto npm in esecuzione: file statici serviti 
 3. Alla conferma, `store.commit` esegue le scritture: nella cartella, file per file; su GitHub, alberi a blocchi e un solo commit.
 4. Il ledger aggiornato diventa quello corrente solo se la scrittura riesce.
 
+## Flusso di una raccolta
+
+1. Nell'account d'ateneo Claude, seguendo `SKILL.md`, mette il materiale in una cartella di raccolta (`manifest.json`, `skills/`, `artifacts/`, `memory/`, `projects/`, `digests/`). Le skill le copia `raccogli.js --copia-skill`, che legge il manifest delle skill sincronizzate e prende solo quelle con `isOwn`.
+2. `raccogli.js` legge ledger, esclusioni e indice dei progetti dal clone del vault e chiama `core.planHarvest`, la stessa funzione che la console usa per i pacchetti ZIP.
+3. Le scritture vanno nel clone; Claude fa commit e push. Senza GitHub, la cartella diventa uno ZIP da importare nella console.
+
+I progetti hanno due impronte: `hashExport` (dall'esportazione) e `hashRaccolta` (dalla raccolta dentro il progetto). L'impronta complessiva le unisce, così una nuova esportazione non annulla ciò che la raccolta ha aggiunto e i due canali non si contraddicono.
+
 ## Il vault
 
 ```
@@ -32,14 +41,19 @@ chats/exports/DATA/    file JSON originali dell'esportazione (facoltativi)
 projects/index.json    indice dei progetti
 projects/<nome>/       progetto.md, istruzioni.md, conoscenza.md, conoscenza/, memoria.md
 skills/<nome>/         cartella completa della skill e .scrinium.json con le versioni
+artifacts/<nome>/      file dell'artifact (index.html, .docx, …) e .scrinium.json
 memory/export/         memoria dell'account dall'esportazione
+memory/account/        file di memoria raccolti
+chats/digests/         sintesi settimanali delle conversazioni
+harvests/              verbali delle raccolte
+exclusions.yaml        regole di esclusione
 ```
 
 ## Identificativi nel ledger
 
-`chat:<uuid>`, `project:<uuid>`, `skill:<cartella>`, `artifact:<uuid o link>`, `memory:account`.
+`chat:<uuid>`, `project:<uuid>` (o `project:nome-<slug>` se raccolto senza uuid), `skill:<cartella>`, `artifact:<uuid>`, `memory:account` (esportazione), `memory:<percorso>` (raccolta), `digest:<file>`.
 
-Lo stato si calcola dalle impronte: `nuovo` (mai ripristinato), `manuale` (richiede un passaggio a mano), `allineato` (hash ripristinato = hash raccolto), `da-aggiornare`, `divergente` (fase 3), `escluso` (fase 2).
+Lo stato si calcola dalle impronte: `nuovo` (mai ripristinato), `manuale` (richiede un passaggio a mano), `allineato` (hash ripristinato = hash raccolto), `da-aggiornare`, `divergente` (fase 3), `escluso`, `rimosso`.
 
 ## Prove
 
@@ -47,5 +61,7 @@ Lo stato si calcola dalle impronte: `nuovo` (mai ripristinato), `manuale` (richi
 node scripts/guardia.js
 for f in test/*.test.js; do node "$f"; done
 ```
+
+La copia `routines/scrinium-raccolta/scripts/core.js` deve restare identica a `core.js`: dopo ogni modifica del nucleo, `cp core.js routines/scrinium-raccolta/scripts/core.js` (le prove lo verificano).
 
 Il formato dell'esportazione è ricostruito da fonti pubbliche e il parser è tollerante alle varianti. Va confermato su un'esportazione reale: le prove usano `test/fixture.js`, da aggiornare con la forma vera (anonimizzata) appena disponibile.
