@@ -6,7 +6,7 @@ Archivio e ponte tra l'account Claude d'ateneo e quello personale. Custodisce in
 
 Lo *scrinium* era la cassetta cilindrica in cui si custodivano i rotoli; per estensione, l'ufficio della cancelleria che conservava gli atti.
 
-**App:** https://pbenanti.github.io/scrinium/ (dopo l'attivazione di GitHub Pages)
+**App:** https://pbenanti.github.io/scrinium/ 
 
 ## Che cosa fa
 
