@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = '0.1.0';
+  var VERSION = '0.2.0';
 
   /* ---------- testo */
 
@@ -395,6 +395,7 @@
   /* Stato di un elemento, dalle sue impronte. */
   function stateOf(it) {
     if (it.escluso) return 'escluso';
+    if (it.rimosso) return 'rimosso';
     if (it.manuale && !it.hashRestore) return 'manuale';
     if (!it.hashRestore) return 'nuovo';
     if (it.hashRestore === it.hashHarvest) return 'allineato';
@@ -405,7 +406,7 @@
   function upsert(ledger, id, patch, when) {
     var it = ledger.items[id] || { id: id };
     var changed = !ledger.items[id] || (patch.hashHarvest && patch.hashHarvest !== it.hashHarvest);
-    Object.keys(patch).forEach(function (k) { it[k] = patch[k]; });
+    Object.keys(patch).forEach(function (k) { if (patch[k] === undefined) delete it[k]; else it[k] = patch[k]; });
     if (changed) it.raccolto = when || new Date().toISOString();
     it.stato = stateOf(it);
     ledger.items[id] = it;
@@ -441,7 +442,8 @@
     opts = opts || {};
     var when = opts.when || new Date().toISOString();
     var stamp = day(when);
-    var summary = { conversazioni: { nuove: 0, aggiornate: 0, invariate: 0 }, progetti: { nuovi: 0, aggiornati: 0, invariati: 0 }, memoria: 0, artifact: 0, nonRiconosciuti: [], errori: [], raw: [] };
+    var summary = { conversazioni: { nuove: 0, aggiornate: 0, invariate: 0 }, progetti: { nuovi: 0, aggiornati: 0, invariati: 0 }, memoria: 0, artifact: 0, esclusi: [], nonRiconosciuti: [], errori: [], raw: [] };
+    var rules = opts.exclusions || emptyRules();
     var writes = [];
     var convs = [], projects = [], memories = { account: '', projects: {} }, artifacts = [];
 
@@ -467,6 +469,12 @@
     for (var i = 0; i < convs.length; i++) {
       var c = convs[i];
       var id = 'chat:' + c.uuid;
+      var exC = isExcluded(rules, { titolo: c.title, link: 'https://claude.ai/chat/' + c.uuid });
+      if (exC) {
+        summary.esclusi.push('Conversazione «' + c.title + '»: ' + exC);
+        upsert(ledger, id, { tipo: 'chat', titolo: c.title, escluso: exC, archivio: true }, when);
+        continue;
+      }
       var md = renderConversationMd(c, projName[c.projectUuid] || '');
       var h = await sha256(md);
       var prev = ledger.items[id];
@@ -477,7 +485,7 @@
         if (prev) summary.conversazioni.aggiornate++; else summary.conversazioni.nuove++;
       }
       // le conversazioni non si importano in claude.ai: restano consultabili nel vault
-      upsert(ledger, id, { tipo: 'chat', titolo: c.title, path: path, hashHarvest: h, aggiornata: c.updated, progetto: c.projectUuid || '', archivio: true }, when);
+      upsert(ledger, id, { tipo: 'chat', titolo: c.title, path: path, hashHarvest: h, aggiornata: c.updated, progetto: c.projectUuid || '', archivio: true, escluso: undefined }, when);
       index.push({ uuid: c.uuid, title: c.title, created: c.created, updated: c.updated, project: c.projectUuid || '', path: path, first: firstHumanLine(c, 160), n: c.messages.length });
     }
 
@@ -487,14 +495,26 @@
       var pid = 'project:' + p.uuid;
       var prevP = ledger.items[pid];
       var dir = prevP && prevP.dir ? prevP.dir : 'projects/' + slug(p.name, 50) + '-' + p.uuid.slice(0, 8);
+      var exP = isExcluded(rules, { titolo: p.name });
+      if (exP) {
+        summary.esclusi.push('Progetto «' + p.name + '»: ' + exP);
+        upsert(ledger, pid, { tipo: 'project', titolo: p.name, escluso: exP }, when);
+        continue;
+      }
       var pfiles = projectFiles(p, memories.projects[p.uuid] || '');
+      // impronta della sola esportazione; la raccolta dall'interno del progetto ha la sua (hashRaccolta)
       var ph = await hashFiles(pfiles.filter(function (f) { return f.path !== 'progetto.md'; }).map(function (f) { return { path: f.path, data: f.data }; }));
-      if (prevP && prevP.hashHarvest === ph) summary.progetti.invariati++;
+      var prevExport = prevP ? (prevP.hashExport || (prevP.hashRaccolta ? '' : prevP.hashHarvest)) : null;
+      var docsExport = p.docs.map(function (d) { return { nome: d.name, presente: !!d.content }; });
+      if (prevP && prevExport === ph) summary.progetti.invariati++;
       else {
-        pfiles.forEach(function (f) { writes.push({ path: dir + '/' + f.path, data: f.data }); });
+        pfiles.forEach(function (f) {
+          var data = f.path === 'conoscenza.md' ? knowledgeMd(docsExport, prevP && prevP.docsRaccolta) : f.data;
+          writes.push({ path: dir + '/' + f.path, data: data });
+        });
         if (prevP) summary.progetti.aggiornati++; else summary.progetti.nuovi++;
       }
-      upsert(ledger, pid, { tipo: 'project', titolo: p.name, dir: dir, hashHarvest: ph, manuale: true, documenti: p.docs.length, documentiVuoti: p.docs.filter(function (d) { return !d.content; }).length }, when);
+      upsert(ledger, pid, { tipo: 'project', titolo: p.name, uuid: p.uuid, dir: dir, hashExport: ph, hashHarvest: await combineHash(ph, prevP && prevP.hashRaccolta), docsExport: docsExport, manuale: true, documenti: p.docs.length, documentiVuoti: p.docs.filter(function (d) { return !d.content; }).length, escluso: undefined }, when);
     }
 
     // memoria
@@ -512,6 +532,8 @@
       var meta = { titolo: a.title, link: a.url, creato: a.created, aggiornato: a.updated, tipo: a.type };
       var ah = await sha256(JSON.stringify(meta));
       var prevA = ledger.items[aid];
+      // un artifact già raccolto con il suo contenuto non torna a «solo link»
+      if (prevA && prevA.dir && !prevA.soloLink) { upsert(ledger, aid, { titolo: a.title, link: a.url || prevA.link }, when); continue; }
       if (!prevA || prevA.hashHarvest !== ah) summary.artifact++;
       upsert(ledger, aid, { tipo: 'artifact', titolo: a.title, link: a.url, aggiornato: a.updated, hashHarvest: ah, manuale: true, soloLink: true }, when);
     }
@@ -525,7 +547,7 @@
     writes.push({ path: 'chats/index.json', data: JSON.stringify(merged, null, 1) });
 
     var projIndex = (opts.projectIndex || []).filter(function (x) { return !projects.some(function (p) { return p.uuid === x.uuid; }); });
-    projects.forEach(function (p) { projIndex.push({ uuid: p.uuid, name: p.name, description: p.description, updated: p.updated, dir: ledger.items['project:' + p.uuid].dir }); });
+    projects.forEach(function (p) { var it = ledger.items['project:' + p.uuid]; if (it && !it.escluso) projIndex.push({ uuid: p.uuid, name: p.name, description: p.description, updated: p.updated, dir: it.dir }); });
     projIndex.sort(function (a, b) { return String(b.updated).localeCompare(String(a.updated)); });
     writes.push({ path: 'projects/index.json', data: JSON.stringify(projIndex, null, 1) });
 
@@ -629,14 +651,14 @@
     return skill.files.map(function (f) { return { path: skill.folder + '/' + f.path, data: f.data }; });
   }
 
-  async function planSkillImport(skills, ledger, opts) {
-    opts = opts || {};
-    var when = opts.when || new Date().toISOString();
-    var source = opts.source || 'importazione manuale';
-    var writes = [], summary = { nuove: [], aggiornate: [], invariate: [] };
+  /* Scritture e voci del ledger per un insieme di skill, senza scrivere il ledger. */
+  async function skillWrites(skills, ledger, when, source, rules) {
+    var writes = [], summary = { nuove: [], aggiornate: [], invariate: [], escluse: [] };
     for (var i = 0; i < skills.length; i++) {
       var s = skills[i];
       var id = 'skill:' + s.folder;
+      var ex = isExcluded(rules || emptyRules(), { titolo: s.name });
+      if (ex) { summary.escluse.push(s.name + ': ' + ex); upsert(ledger, id, { tipo: 'skill', titolo: s.name, escluso: ex }, when); continue; }
       var h = await hashFiles(s.files);
       var prev = ledger.items[id];
       if (prev && prev.hashHarvest === h) { summary.invariate.push(s.name); continue; }
@@ -648,15 +670,317 @@
       versions.push({ hash: h, data: when, origine: s.source || source });
       var meta = { scrinium: 1, nome: s.name, descrizione: s.description, hash: h, raccolta: when, origine: s.source || source, versioni: versions };
       writes.push({ path: dir + '/.scrinium.json', data: JSON.stringify(meta, null, 1) });
-      upsert(ledger, id, { tipo: 'skill', titolo: s.name, descrizione: s.description, dir: dir, hashHarvest: h, versioni: versions, files: s.files.map(function (f) { return f.path; }) }, when);
-      (prev ? summary.aggiornate : summary.nuove).push(s.name);
+      upsert(ledger, id, { tipo: 'skill', titolo: s.name, descrizione: s.description, dir: dir, hashHarvest: h, versioni: versions, files: s.files.map(function (f) { return f.path; }), escluso: undefined }, when);
+      (prev && !prev.escluso ? summary.aggiornate : summary.nuove).push(s.name);
     }
+    return { writes: writes, summary: summary };
+  }
+
+  async function planSkillImport(skills, ledger, opts) {
+    opts = opts || {};
+    var when = opts.when || new Date().toISOString();
+    var source = opts.source || 'importazione manuale';
+    var r = await skillWrites(skills, ledger, when, source, opts.exclusions);
+    var writes = r.writes, summary = r.summary;
     if (summary.nuove.length || summary.aggiornate.length) {
       ledger.aggiornato = when;
       ledger.importazioni.push({ data: when, tipo: 'skill', origine: source, nuove: summary.nuove.length, aggiornate: summary.aggiornate.length });
       writes.push({ path: 'ledger.json', data: JSON.stringify(ledger, null, 1) });
     }
     return { writes: writes, summary: summary, ledger: ledger };
+  }
+
+
+  /* ---------- esclusioni (exclusions.yaml, sottoinsieme: tre elenchi di stringhe) */
+
+  function emptyRules() { return { per_nome: [], per_link: [], per_etichetta: [] }; }
+
+  function parseExclusions(text) {
+    var rules = emptyRules(), key = null;
+    function val(v) {
+      v = v.trim();
+      if (/^".*"$/.test(v)) { try { return JSON.parse(v); } catch (e) { return v.slice(1, -1); } }
+      if (/^'.*'$/.test(v)) return v.slice(1, -1).replace(/''/g, "'");
+      return v;
+    }
+    String(text || '').split(/\r?\n/).forEach(function (line) {
+      if (/^\s*#/.test(line) || !line.trim()) return;
+      var k = /^([a-z_]+):\s*(.*)$/.exec(line);
+      if (k) {
+        key = rules.hasOwnProperty(k[1]) ? k[1] : null;
+        if (key && /^\[.*\]$/.test(k[2].trim())) {
+          var inner = k[2].trim().slice(1, -1);
+          var re = /\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|([^,]+))\s*(?:,|$)/g, m;
+          while ((m = re.exec(inner)) !== null) {
+            var v = m[1] !== undefined ? JSON.parse('"' + m[1] + '"') : m[2] !== undefined ? m[2].replace(/''/g, "'") : m[3].trim();
+            if (v) rules[key].push(v);
+          }
+        }
+        return;
+      }
+      var it = /^\s*-\s+(.*)$/.exec(line);
+      if (it && key) { var v2 = val(it[1]); if (v2) rules[key].push(v2); }
+    });
+    return rules;
+  }
+
+  function serializeExclusions(rules) {
+    var head = ['# Scrinium — regole di esclusione.',
+      '# Ciò che corrisponde a una regola non entra nel vault (raccolta e importazione).',
+      '# per_nome: titolo esatto (maiuscole e accenti non contano)',
+      '# per_link: link di claude.ai',
+      '# per_etichetta: testo che, se compare nel titolo, esclude l\'elemento'];
+    var out = head.slice();
+    ['per_nome', 'per_link', 'per_etichetta'].forEach(function (k) {
+      var list = rules[k] || [];
+      if (!list.length) { out.push(k + ': []'); return; }
+      out.push(k + ':');
+      list.forEach(function (v) { out.push('  - ' + JSON.stringify(v)); });
+    });
+    return out.join('\n') + '\n';
+  }
+
+  /* Motivo dell'esclusione, oppure stringa vuota. */
+  function isExcluded(rules, item) {
+    if (!rules) return '';
+    var t = normalize(item.titolo || '').trim();
+    var i;
+    for (i = 0; i < (rules.per_nome || []).length; i++) if (t && normalize(rules.per_nome[i]).trim() === t) return 'per nome';
+    for (i = 0; i < (rules.per_link || []).length; i++) if (item.link && String(item.link).replace(/\/+$/, '') === String(rules.per_link[i]).replace(/\/+$/, '')) return 'per link';
+    for (i = 0; i < (rules.per_etichetta || []).length; i++) { var e = normalize(rules.per_etichetta[i]).trim(); if (e && t.indexOf(e) !== -1) return 'per etichetta «' + rules.per_etichetta[i] + '»'; }
+    return '';
+  }
+
+  /* ---------- raccolta dall'interno dell'account (fase 2) */
+
+  async function combineHash(a, b) {
+    if (!a) return b || '';
+    if (!b) return a;
+    return sha256(a + '|' + b);
+  }
+
+  /* Indice della conoscenza di un progetto, unendo esportazione e raccolta. */
+  function knowledgeMd(docsExport, docsRaccolta) {
+    var byName = {}, order = [];
+    (docsExport || []).forEach(function (d) { var k = d.nome.toLowerCase(); if (!byName[k]) { byName[k] = { nome: d.nome, presente: !!d.presente }; order.push(k); } else if (d.presente) byName[k].presente = true; });
+    (docsRaccolta || []).forEach(function (n) { var k = n.toLowerCase(); if (!byName[k]) { byName[k] = { nome: n, presente: true }; order.push(k); } else byName[k].presente = true; });
+    var missing = order.filter(function (k) { return !byName[k].presente; }).length;
+    return '# Conoscenza del progetto\n\n' + (order.length ? order.map(function (k) { return '- ' + byName[k].nome + (byName[k].presente ? '' : ' — *contenuto non presente nell\'esportazione*'); }).join('\n') : '*Nessun documento.*') + '\n' + (missing ? '\nI documenti segnati vanno recuperati dalle tue cartelle o con la raccolta dall\'interno del progetto.\n' : '');
+  }
+
+  function isHarvestPackage(files) {
+    return files.some(function (f) {
+      if (!/(^|\/)manifest\.json$/.test(f.path) || f.path.split('/').length > 2) return false;
+      try { return JSON.parse(decode(f.data)).scrinium === 'raccolta'; } catch (e) { return false; }
+    });
+  }
+
+  function isoWeek(iso) {
+    var d = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)));
+    var day = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - day);
+    var y = d.getUTCFullYear();
+    var w = Math.ceil(((d - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
+    return y + '-W' + (w < 10 ? '0' : '') + w;
+  }
+
+  /* Piano di una raccolta.
+     files: il pacchetto di raccolta ([{ path, data }]), con manifest.json in radice (o dentro una sola cartella).
+     opts: { when, exclusions, projectIndex }.
+     Restituisce { writes, summary, ledger, report }. */
+  async function planHarvest(files, ledger, opts) {
+    opts = opts || {};
+    var when = opts.when || new Date().toISOString();
+    var stamp = day(when);
+    var rules = opts.exclusions || emptyRules();
+    // radice del pacchetto
+    var mf = files.filter(function (f) { return /(^|\/)manifest\.json$/.test(f.path) && f.path.split('/').length <= 2; })[0];
+    if (!mf) throw new Error('Pacchetto di raccolta senza manifest.json');
+    var manifest = JSON.parse(decode(mf.data));
+    if (manifest.scrinium !== 'raccolta') throw new Error('manifest.json non è di una raccolta di Scrinium');
+    var prefix = mf.path.indexOf('/') !== -1 ? mf.path.split('/')[0] + '/' : '';
+    var all = files.filter(function (f) { return f.path.indexOf(prefix) === 0 && f.path !== mf.path; }).map(function (f) { return { path: f.path.slice(prefix.length), data: f.data }; });
+    function under(dir) { return all.filter(function (f) { return f.path.indexOf(dir + '/') === 0; }).map(function (f) { return { path: f.path.slice(dir.length + 1), data: f.data }; }); }
+    function groups(dir) {
+      var g = {};
+      under(dir).forEach(function (f) { var i = f.path.indexOf('/'); if (i === -1) return; var k = f.path.slice(0, i); (g[k] = g[k] || []).push({ path: f.path.slice(i + 1), data: f.data }); });
+      return g;
+    }
+    var writes = [];
+    var S = { skill: null, artifact: { nuovi: [], aggiornati: [], invariati: [], soloMeta: [] }, memoria: { nuovi: [], aggiornati: [], invariati: [], rimossi: [] }, progetti: { nuovi: [], aggiornati: [], invariati: [] }, sintesi: [], esclusi: [], note: [].concat(manifest.note || []), mancanti: [].concat(manifest.mancanti || []) };
+
+    // skill
+    var skills = findSkills(under('skills'));
+    skills.forEach(function (sk) { sk.source = 'raccolta del ' + fmtDate(when); });
+    var sr = await skillWrites(skills, ledger, when, 'raccolta del ' + fmtDate(when), rules);
+    writes = writes.concat(sr.writes);
+    S.skill = sr.summary;
+    S.esclusi = S.esclusi.concat(sr.summary.escluse.map(function (x) { return 'Skill ' + x; }));
+
+    // artifact
+    var ag = groups('artifacts');
+    var akeys = Object.keys(ag);
+    for (var a = 0; a < akeys.length; a++) {
+      var grp = ag[akeys[a]];
+      var metaF = grp.filter(function (f) { return f.path === 'meta.json'; })[0];
+      var meta = {};
+      try { meta = metaF ? JSON.parse(decode(metaF.data)) : {}; } catch (e) { S.note.push('artifact ' + akeys[a] + ': meta.json non valido'); }
+      var content = grp.filter(function (f) { return f.path !== 'meta.json'; });
+      var aid0 = String(meta.id || akeys[a]);
+      var titolo = String(meta.titolo || meta.title || aid0);
+      var link = String(meta.link || meta.url || '');
+      // stessa voce dell'esportazione, se il link coincide
+      var key = 'artifact:' + aid0;
+      if (!ledger.items[key] && link) Object.keys(ledger.items).forEach(function (k) { if (k.indexOf('artifact:') === 0 && ledger.items[k].link && ledger.items[k].link.replace(/\/+$/, '') === link.replace(/\/+$/, '')) key = k; });
+      var exA = isExcluded(rules, { titolo: titolo, link: link });
+      if (exA) { S.esclusi.push('Artifact «' + titolo + '»: ' + exA); upsert(ledger, key, { tipo: 'artifact', titolo: titolo, link: link, escluso: exA }, when); continue; }
+      var prevA = ledger.items[key];
+      var adir = prevA && prevA.dir ? prevA.dir : 'artifacts/' + slug(titolo, 50) + '-' + slug(aid0, 8);
+      var ah = await hashFiles(content.length ? content : [{ path: 'meta', data: JSON.stringify({ titolo: titolo, link: link, versione: meta.versione || '' }) }]);
+      var info = { scrinium: 1, id: aid0, titolo: titolo, link: link, tipo: meta.tipo || '', versione: meta.versione || '', aggiornato: meta.aggiornato || '', raccolto: when, file: content.map(function (f) { return f.path; }), nota: meta.nota || '' };
+      if (prevA && prevA.hashHarvest === ah && !prevA.soloLink) { S.artifact.invariati.push(titolo); }
+      else {
+        if (prevA && prevA.files) prevA.files.forEach(function (p) { if (!content.some(function (f) { return f.path === p; })) writes.push({ path: adir + '/' + p, remove: true }); });
+        content.forEach(function (f) { writes.push({ path: adir + '/' + f.path, data: f.data }); });
+        writes.push({ path: adir + '/.scrinium.json', data: JSON.stringify(info, null, 1) });
+        (prevA && !prevA.soloLink && !prevA.escluso ? S.artifact.aggiornati : S.artifact.nuovi).push(titolo);
+        if (!content.length) S.artifact.soloMeta.push(titolo + (meta.tipo ? ' (' + meta.tipo + ')' : ''));
+      }
+      upsert(ledger, key, { tipo: 'artifact', titolo: titolo, link: link, dir: adir, files: content.map(function (f) { return f.path; }), formato: meta.tipo || '', aggiornato: meta.aggiornato || (prevA && prevA.aggiornato) || '', versione: meta.versione || '', hashHarvest: ah, manuale: !content.length, soloLink: undefined, escluso: undefined }, when);
+    }
+
+    // memoria: copia dei file di memoria dell'account
+    var mem = under('memory');
+    var seen = {};
+    for (var m = 0; m < mem.length; m++) {
+      var mf2 = mem[m];
+      var mkey = 'memory:' + mf2.path;
+      seen[mkey] = 1;
+      var mh = await sha256(mf2.data);
+      var prevM = ledger.items[mkey];
+      if (prevM && prevM.hashHarvest === mh) { S.memoria.invariati.push(mf2.path); }
+      else { writes.push({ path: 'memory/account/' + mf2.path, data: mf2.data }); (prevM ? S.memoria.aggiornati : S.memoria.nuovi).push(mf2.path); }
+      upsert(ledger, mkey, { tipo: 'memory', titolo: mf2.path, path: 'memory/account/' + mf2.path, hashHarvest: mh, rimosso: undefined }, when);
+    }
+    // elenco completo dei file di memoria dell'account: ciò che non c'è più è stato rimosso
+    var elenco = Array.isArray(manifest.memoriaElenco) ? manifest.memoriaElenco.map(function (x) { return 'memory:' + String(x).replace(/^\/+/, ''); }) : null;
+    if (elenco) elenco.forEach(function (k) { seen[k] = 1; });
+    if ((elenco && elenco.length) || (manifest.memoriaCompleta && mem.length)) {
+      Object.keys(ledger.items).forEach(function (k) {
+        var it = ledger.items[k];
+        if (k.indexOf('memory:') === 0 && k !== 'memory:account' && !seen[k] && !it.rimosso && it.path) {
+          writes.push({ path: it.path, remove: true });
+          S.memoria.rimossi.push(it.titolo);
+          upsert(ledger, k, { rimosso: when }, when);
+        }
+      });
+    }
+
+    // progetti, raccolti dall'interno di ciascun progetto
+    var pg = groups('projects');
+    var pkeys = Object.keys(pg);
+    var projIndex = (opts.projectIndex || []).slice();
+    var projIndexChanged = false;
+    for (var q = 0; q < pkeys.length; q++) {
+      var pf = pg[pkeys[q]];
+      var pmF = pf.filter(function (f) { return f.path === 'meta.json'; })[0];
+      var pmeta = {};
+      try { pmeta = pmF ? JSON.parse(decode(pmF.data)) : {}; } catch (e) { S.note.push('progetto ' + pkeys[q] + ': meta.json non valido'); }
+      var nome = String(pmeta.nome || pmeta.name || pkeys[q]);
+      var exP = isExcluded(rules, { titolo: nome, link: pmeta.link || '' });
+      if (exP) { S.esclusi.push('Progetto «' + nome + '»: ' + exP); continue; }
+      var pkey = pmeta.uuid ? 'project:' + pmeta.uuid : null;
+      if (!pkey || !ledger.items[pkey]) {
+        var nn = normalize(nome).trim();
+        Object.keys(ledger.items).forEach(function (k) { if (k.indexOf('project:') === 0 && normalize(ledger.items[k].titolo || '').trim() === nn) pkey = k; });
+      }
+      if (!pkey) pkey = 'project:nome-' + slug(nome, 60);
+      var prevP = ledger.items[pkey];
+      var pdir = prevP && prevP.dir ? prevP.dir : 'projects/' + slug(nome, 50) + '-' + (pmeta.uuid ? String(pmeta.uuid).slice(0, 8) : 'raccolto');
+      var instr = pf.filter(function (f) { return f.path === 'istruzioni.md'; })[0];
+      var know = pf.filter(function (f) { return f.path.indexOf('conoscenza/') === 0 && f.path.split('/').length === 2; });
+      var hashParts = (instr ? [{ path: 'istruzioni.md', data: instr.data }] : []).concat(know);
+      var hr = await hashFiles(hashParts);
+      var docsR = know.map(function (f) { return f.path.slice('conoscenza/'.length); });
+      if (prevP && prevP.hashRaccolta === hr) { S.progetti.invariati.push(nome); }
+      else {
+        if (instr) writes.push({ path: pdir + '/istruzioni.md', data: instr.data });
+        know.forEach(function (f) { writes.push({ path: pdir + '/' + f.path, data: f.data }); });
+        writes.push({ path: pdir + '/conoscenza.md', data: knowledgeMd(prevP && prevP.docsExport, docsR) });
+        if (!prevP) writes.push({ path: pdir + '/progetto.md', data: frontmatter({ scrinium: 'progetto', uuid: pmeta.uuid || '', nome: nome, origine: 'raccolta' }) + '\n# ' + nome + '\n\n' + (pmeta.descrizione ? String(pmeta.descrizione).trim() + '\n' : '') });
+        (prevP ? S.progetti.aggiornati : S.progetti.nuovi).push(nome);
+      }
+      var exportHash = prevP ? (prevP.hashExport || (prevP.hashRaccolta ? '' : prevP.hashHarvest)) : '';
+      upsert(ledger, pkey, { tipo: 'project', titolo: nome, uuid: pmeta.uuid || (prevP && prevP.uuid) || '', dir: pdir, hashExport: exportHash || undefined, hashRaccolta: hr, hashHarvest: await combineHash(exportHash, hr), docsRaccolta: docsR, istruzioniRaccolte: !!instr, manuale: true }, when);
+      var puuid = pmeta.uuid || (prevP && prevP.uuid) || pkey.replace(/^project:/, '');
+      if (!projIndex.some(function (x) { return x.uuid === puuid; })) { projIndex.push({ uuid: puuid, name: nome, description: pmeta.descrizione || '', updated: when, dir: pdir }); projIndexChanged = true; }
+      (pmeta.mancanti || []).forEach(function (x) { S.mancanti.push('Progetto «' + nome + '»: ' + x); });
+    }
+    if (projIndexChanged) writes.push({ path: 'projects/index.json', data: JSON.stringify(projIndex, null, 1) });
+
+    // sintesi delle conversazioni
+    var dg = under('digests');
+    for (var d = 0; d < dg.length; d++) {
+      var dname = dg[d].path.replace(/\//g, '-');
+      var dh = await sha256(dg[d].data);
+      var dkey = 'digest:' + dname;
+      if (!ledger.items[dkey] || ledger.items[dkey].hashHarvest !== dh) { writes.push({ path: 'chats/digests/' + dname, data: dg[d].data }); S.sintesi.push(dname); }
+      upsert(ledger, dkey, { tipo: 'digest', titolo: dname.replace(/\.md$/, ''), path: 'chats/digests/' + dname, hashHarvest: dh, archivio: true }, when);
+    }
+
+    // verbale
+    var report = harvestReport(manifest, S, when);
+    var rname = 'harvests/' + stamp + '-' + when.slice(11, 16).replace(':', '') + '.md';
+    writes.push({ path: rname, data: report });
+    ledger.aggiornato = when;
+    ledger.ultimaRaccolta = when;
+    ledger.importazioni.push({ data: when, tipo: 'raccolta', modalita: manifest.modalita || '', verbale: rname,
+      skill: S.skill.nuove.length + S.skill.aggiornate.length, artifact: S.artifact.nuovi.length + S.artifact.aggiornati.length,
+      memoria: S.memoria.nuovi.length + S.memoria.aggiornati.length, progetti: S.progetti.nuovi.length + S.progetti.aggiornati.length, sintesi: S.sintesi.length, esclusi: S.esclusi.length });
+    writes.push({ path: 'ledger.json', data: JSON.stringify(ledger, null, 1) });
+    return { writes: writes, summary: S, ledger: ledger, report: report, verbale: rname, manifest: manifest };
+  }
+
+  /* File caricati a mano per un artifact (per esempio la pagina scaricata dal suo menu). */
+  async function planAttachArtifact(ledger, key, files, opts) {
+    opts = opts || {};
+    var when = opts.when || new Date().toISOString();
+    var it = ledger.items[key];
+    if (!it) throw new Error('artifact sconosciuto: ' + key);
+    var dir = it.dir || 'artifacts/' + slug(it.titolo, 50) + '-' + slug(key.replace(/^artifact:/, ''), 8);
+    var writes = [];
+    (it.files || []).forEach(function (p) { if (!files.some(function (f) { return f.path === p; })) writes.push({ path: dir + '/' + p, remove: true }); });
+    files.forEach(function (f) { writes.push({ path: dir + '/' + f.path, data: f.data }); });
+    var h = await hashFiles(files);
+    writes.push({ path: dir + '/.scrinium.json', data: JSON.stringify({ scrinium: 1, id: key.replace(/^artifact:/, ''), titolo: it.titolo, link: it.link || '', tipo: it.formato || '', raccolto: when, origine: 'caricato a mano', file: files.map(function (f) { return f.path; }) }, null, 1) });
+    upsert(ledger, key, { dir: dir, files: files.map(function (f) { return f.path; }), hashHarvest: h, manuale: false, soloLink: undefined }, when);
+    ledger.aggiornato = when;
+    writes.push({ path: 'ledger.json', data: JSON.stringify(ledger, null, 1) });
+    return { writes: writes, ledger: ledger };
+  }
+
+  function harvestReport(manifest, S, when) {
+    function sec(title, list) { return list && list.length ? ['', '### ' + title, ''].concat(list.slice().sort(function (a, b) { return a.localeCompare(b, 'it'); }).map(function (x) { return '- ' + x; })) : []; }
+    var out = [frontmatter({ scrinium: 'verbale', data: when, modalita: manifest.modalita || '', account: manifest.account || 'ateneo', sessione: manifest.sessione || '' }), '# Raccolta del ' + fmtDate(when), ''];
+    var tot = function (o) { return (o.nuove || o.nuovi || []).length + ' nuovi, ' + (o.aggiornate || o.aggiornati || []).length + ' aggiornati, ' + (o.invariate || o.invariati || []).length + ' invariati'; };
+    out.push('| Tipo | Esito |', '| --- | --- |',
+      '| Skill | ' + tot(S.skill) + ' |',
+      '| Artifact | ' + tot(S.artifact) + (S.artifact.soloMeta.length ? '; ' + S.artifact.soloMeta.length + ' solo con titolo e link' : '') + ' |',
+      '| Memoria | ' + tot(S.memoria) + (S.memoria.rimossi.length ? '; ' + S.memoria.rimossi.length + ' rimossi' : '') + ' |',
+      '| Progetti | ' + tot(S.progetti) + ' |',
+      '| Sintesi delle conversazioni | ' + S.sintesi.length + ' |',
+      '| Esclusi | ' + S.esclusi.length + ' |');
+    out = out.concat(
+      sec('Skill nuove', S.skill.nuove), sec('Skill aggiornate', S.skill.aggiornate),
+      sec('Artifact nuovi', S.artifact.nuovi), sec('Artifact aggiornati', S.artifact.aggiornati),
+      sec('Artifact di cui si è potuto registrare solo titolo e link', S.artifact.soloMeta),
+      sec('Memoria: file nuovi', S.memoria.nuovi), sec('Memoria: file aggiornati', S.memoria.aggiornati), sec('Memoria: file rimossi nell\'account', S.memoria.rimossi),
+      sec('Progetti nuovi', S.progetti.nuovi), sec('Progetti aggiornati', S.progetti.aggiornati),
+      sec('Sintesi delle conversazioni', S.sintesi),
+      sec('Esclusi', S.esclusi),
+      sec('Non raccolti (vuoti da colmare)', S.mancanti),
+      sec('Note della sessione', S.note));
+    return out.join('\n') + '\n';
   }
 
   /* ---------- lettura di uno ZIP (JSZip passato dall'esterno) */
@@ -743,6 +1067,8 @@
     newLedger: newLedger, parseLedger: parseLedger, stateOf: stateOf, upsert: upsert, markRestored: markRestored, counts: counts,
     planExportImport: planExportImport, projectFiles: projectFiles, projectDossier: projectDossier, resumeMessage: resumeMessage, recreateSteps: recreateSteps,
     findSkills: findSkills, skillZipEntries: skillZipEntries, planSkillImport: planSkillImport,
+    emptyRules: emptyRules, parseExclusions: parseExclusions, serializeExclusions: serializeExclusions, isExcluded: isExcluded,
+    knowledgeMd: knowledgeMd, combineHash: combineHash, isHarvestPackage: isHarvestPackage, isoWeek: isoWeek, planHarvest: planHarvest, harvestReport: harvestReport, planAttachArtifact: planAttachArtifact,
     readZip: readZip, isExportZip: isExportZip, decode: decode,
     esc: esc, mdToHtml: mdToHtml
   };

@@ -10,6 +10,7 @@
     ledger: C.newLedger(),
     chatIndex: [],
     projIndex: [],
+    rules: null,         // regole di esclusione del vault
     docs: null,          // testi delle conversazioni per la ricerca
     view: 'quadro'
   };
@@ -51,7 +52,7 @@
   }
   var STATI = {
     'nuovo': 'nuovo', 'allineato': 'allineato', 'da-aggiornare': 'da aggiornare', 'divergente': 'divergente',
-    'escluso': 'escluso', 'manuale': 'da fare a mano'
+    'escluso': 'escluso', 'manuale': 'da fare a mano', 'rimosso': 'rimosso'
   };
   function badge(stato) { return el('span', { class: 'badge st-' + stato, text: STATI[stato] || stato }); }
   function needVault(box) {
@@ -75,7 +76,7 @@
     S.docs = null;
     var st = $('#stato-vault');
     if (!S.vault) {
-      S.ledger = C.newLedger(); S.chatIndex = []; S.projIndex = [];
+      S.ledger = C.newLedger(); S.chatIndex = []; S.projIndex = []; S.rules = null;
       st.textContent = r.motivo === 'permesso' ? 'Vault: accesso da riconfermare' : 'Vault non collegato';
       st.className = 'status off';
       return r;
@@ -85,6 +86,7 @@
       S.ledger = C.parseLedger(await S.vault.readText('ledger.json'));
       S.chatIndex = JSON.parse((await S.vault.readText('chats/index.json')) || '[]');
       S.projIndex = JSON.parse((await S.vault.readText('projects/index.json')) || '[]');
+      S.rules = C.parseExclusions((await S.vault.readText('exclusions.yaml')) || '');
       st.textContent = S.vault.label;
       st.className = 'status on';
     } catch (e) {
@@ -129,6 +131,15 @@
     });
     box.appendChild(grid);
 
+    var lr = S.ledger.ultimaRaccolta;
+    var lrDays = lr ? Math.floor((Date.now() - Date.parse(lr)) / 86400000) : null;
+    if (!lr || lrDays > 8) {
+      box.appendChild(el('div', { class: 'card warn' }, [
+        el('h3', { text: lr ? 'Ultima raccolta ' + lrDays + ' giorni fa' : 'Nessuna raccolta ancora' }),
+        el('p', { text: lr ? 'La raccolta settimanale non è arrivata: controlla l\'attività pianificata nell\'account d\'ateneo.' : 'Installa la skill di raccolta nell\'account d\'ateneo: porta nel vault skill, artifact, memoria e progetti senza passaggi a mano.' }),
+        el('button', { onclick: function () { show('raccolta'); }, text: 'Apri Raccolta' })
+      ]));
+    }
     var last = S.ledger.importazioni.filter(function (i) { return i.tipo === 'esportazione'; }).slice(-1)[0];
     var giorni = last ? Math.floor((Date.now() - Date.parse(last.data)) / 86400000) : null;
     if (!last || giorni >= 30) {
@@ -144,7 +155,9 @@
     else list.appendChild(el('table', { class: 'tbl' }, [el('tbody', null, imp.map(function (i) {
       var what = i.tipo === 'esportazione'
         ? 'Esportazione: ' + (i.conversazioni.nuove + i.conversazioni.aggiornate) + ' conversazioni nuove o aggiornate, ' + (i.progetti.nuovi + i.progetti.aggiornati) + ' progetti'
-        : 'Skill: ' + i.nuove + ' nuove, ' + i.aggiornate + ' aggiornate (' + i.origine + ')';
+        : i.tipo === 'raccolta'
+          ? 'Raccolta ' + (i.modalita || '') + ': ' + i.skill + ' skill, ' + i.artifact + ' artifact, ' + i.memoria + ' file di memoria, ' + i.progetti + ' progetti, ' + i.sintesi + ' sintesi' + (i.esclusi ? ', ' + i.esclusi + ' esclusi' : '')
+          : 'Skill: ' + i.nuove + ' nuove, ' + i.aggiornate + ' aggiornate (' + i.origine + ')';
       return el('tr', null, [el('td', { class: 'nowrap', text: C.fmtDate(i.data) }), el('td', { text: what })]);
     }))]));
     box.appendChild(list);
@@ -156,6 +169,7 @@
       ['export', 'Nell\'account d\'ateneo esiste Settings › Privacy › «Export data»'],
       ['github', 'Nell\'account d\'ateneo si può collegare GitHub'],
       ['pianificate', 'Nell\'account d\'ateneo sono disponibili le attività pianificate'],
+      ['skill', 'La skill scrinium-raccolta è installata nell\'account d\'ateneo'],
       ['policy', 'Policy d\'ateneo: consente di copiare anche i materiali con dati degli studenti'],
       ['email', 'L\'account personale è su un indirizzo email personale']
     ];
@@ -216,13 +230,14 @@
   async function analyze(files, out) {
     clear(out).appendChild(el('p', { class: 'muted', text: 'Lettura dei file…' }));
     var exportFiles = [], skills = [], notes = [], zipCount = 0, skillSources = [];
-    var exportZips = [];
+    var exportZips = [], harvests = [];
     for (var i = 0; i < files.length; i++) {
       var f = files[i];
       try {
         if (/\.json$/i.test(f.name)) { exportFiles.push({ path: f.name, text: await f.text() }); continue; }
         if (/\.(zip|skill)$/i.test(f.name)) {
           var entries = await C.readZip(window.JSZip, new Uint8Array(await f.arrayBuffer()));
+          if (C.isHarvestPackage(entries)) { harvests.push({ name: f.name, entries: entries }); continue; }
           if (C.isExportZip(entries)) { exportZips.push({ name: f.name, entries: entries }); zipCount++; continue; }
           var found = C.findSkills(entries);
           if (found.length) { found.forEach(function (sk) { sk.source = f.name; }); skills = skills.concat(found); skillSources.push(f.name); continue; }
@@ -241,14 +256,15 @@
     });
     clear(out);
     notes.forEach(function (n) { out.appendChild(el('div', { class: 'card warn' }, el('p', { text: n }))); });
+    for (var hz = 0; hz < harvests.length; hz++) await previewHarvest(harvests[hz], out);
     if (exportFiles.length) await previewExport(exportFiles, out, zipCount);
     if (skills.length) previewSkills(skills, out, skillSources.join(', ').slice(0, 140));
-    if (!exportFiles.length && !skills.length && !notes.length) out.appendChild(el('p', { class: 'muted', text: 'Nessun file.' }));
+    if (!exportFiles.length && !skills.length && !notes.length && !harvests.length) out.appendChild(el('p', { class: 'muted', text: 'Nessun file.' }));
   }
 
   async function previewExport(files, out, zipCount) {
     var L = clone(S.ledger);
-    var plan = await C.planExportImport({ files: files }, L, { chatIndex: S.chatIndex, projectIndex: S.projIndex });
+    var plan = await C.planExportImport({ files: files }, L, { chatIndex: S.chatIndex, projectIndex: S.projIndex, exclusions: S.rules });
     var s = plan.summary;
     var raw = plan.writes.filter(function (w) { return w.raw; });
     var rawSize = raw.reduce(function (a, w) { return a + w.data.length; }, 0);
@@ -272,7 +288,7 @@
       busy(btn, true, 'Scrittura…');
       try {
         // il piano si ricalcola sul ledger corrente: nel frattempo può esserci stata un'altra importazione
-        plan = await C.planExportImport({ files: files }, clone(S.ledger), { chatIndex: S.chatIndex, projectIndex: S.projIndex });
+        plan = await C.planExportImport({ files: files }, clone(S.ledger), { chatIndex: S.chatIndex, projectIndex: S.projIndex, exclusions: S.rules });
         var writes = keep.checked ? plan.writes : plan.writes.filter(function (w) { return !w.raw; });
         var res = await write(writes, 'Scrinium: importazione dell\'esportazione del ' + C.fmtDate(new Date().toISOString()), function (a, b) { prog.textContent = ' ' + a + ' / ' + b; });
         S.ledger = plan.ledger;
@@ -289,9 +305,35 @@
   }
   function row(k, v) { return el('tr', null, [el('th', { text: k }), el('td', { text: v })]); }
 
+  async function previewHarvest(h, out) {
+    var plan;
+    try { plan = await C.planHarvest(h.entries, clone(S.ledger), { exclusions: S.rules, projectIndex: S.projIndex }); }
+    catch (e) { out.appendChild(el('div', { class: 'card bad' }, el('p', { text: h.name + ': ' + e.message }))); return; }
+    var card = el('div', { class: 'card' }, [
+      el('h3', { text: 'Pacchetto di raccolta: ' + h.name }),
+      el('div', { class: 'md', html: C.mdToHtml(plan.report.replace(/^# [^\n]*\n/m, '')) })
+    ]);
+    var btn = el('button', { class: 'primary', text: 'Scrivi nel vault' });
+    btn.onclick = async function () {
+      busy(btn, true, 'Scrittura…');
+      try {
+        plan = await C.planHarvest(h.entries, clone(S.ledger), { exclusions: S.rules, projectIndex: S.projIndex });
+        var res = await write(plan.writes, 'Scrinium: raccolta ' + (plan.manifest.modalita || '') + ' dal pacchetto ' + h.name);
+        S.ledger = plan.ledger;
+        var pi = plan.writes.filter(function (w) { return w.path === 'projects/index.json'; })[0];
+        if (pi) S.projIndex = JSON.parse(pi.data);
+        clear(card).appendChild(el('h3', { text: 'Raccolta importata' }));
+        card.appendChild(el('p', { text: res.scritti + ' file scritti. ' + (res.nota || '') }));
+        card.appendChild(el('button', { onclick: function () { show('raccolta'); }, text: 'Apri i verbali' }));
+      } catch (e) { busy(btn, false); toast('Scrittura non riuscita: ' + e.message, true); await connect(false); }
+    };
+    card.appendChild(btn);
+    out.appendChild(card);
+  }
+
   async function previewSkills(skills, out, origin) {
     var L = clone(S.ledger);
-    var plan = await C.planSkillImport(skills, L, { source: origin });
+    var plan = await C.planSkillImport(skills, L, { source: origin, exclusions: S.rules });
     var s = plan.summary;
     var card = el('div', { class: 'card' }, [
       el('h3', { text: skills.length === 1 ? 'Skill: ' + skills[0].name : skills.length + ' skill' }),
@@ -306,7 +348,7 @@
       btn.onclick = async function () {
         busy(btn, true, 'Scrittura…');
         try {
-          plan = await C.planSkillImport(skills, clone(S.ledger), { source: origin });
+          plan = await C.planSkillImport(skills, clone(S.ledger), { source: origin, exclusions: S.rules });
           if (!plan.writes.length) { clear(card).appendChild(el('p', { class: 'muted', text: 'Nulla da scrivere: il vault ha già queste versioni.' })); return; }
           var res = await write(plan.writes, 'Scrinium: skill da ' + origin);
           S.ledger = plan.ledger;
@@ -593,31 +635,212 @@
 
   /* ---------- Artifact */
   RENDER.artifact = function (box) {
-    box.appendChild(head('Artifact', 'Dall\'esportazione arrivano titolo e link. Il contenuto entrerà nel vault con la raccolta della fase 2.'));
+    box.appendChild(head('Artifact', 'Gli artifact dell\'account d\'ateneo: titolo e link dall\'esportazione, contenuto dalla raccolta.'));
     if (needVault(box)) return;
     var items = Object.keys(S.ledger.items).filter(function (k) { return k.indexOf('artifact:') === 0; }).map(function (k) { return S.ledger.items[k]; });
-    if (!items.length) { box.appendChild(el('p', { class: 'muted', text: 'Nessun artifact nell\'esportazione importata.' })); return; }
-    items.sort(function (a, b) { return String(b.aggiornato || '').localeCompare(String(a.aggiornato || '')); });
+    if (!items.length) { box.appendChild(el('p', { class: 'muted', text: 'Nessun artifact: importa un\'esportazione o esegui una raccolta.' })); return; }
+    items.sort(function (a, b) { return String(b.aggiornato || b.raccolto || '').localeCompare(String(a.aggiornato || a.raccolto || '')); });
+    var withContent = items.filter(function (it) { return it.files && it.files.length; }).length;
+    box.appendChild(el('p', { class: 'muted', text: items.length + ' artifact, ' + withContent + ' con il contenuto nel vault.' }));
     box.appendChild(el('table', { class: 'tbl wide' }, [
-      el('thead', null, el('tr', null, ['Titolo', 'Aggiornato', 'Stato', 'Link'].map(function (h) { return el('th', { text: h }); }))),
+      el('thead', null, el('tr', null, ['Titolo', 'Tipo', 'Aggiornato', 'Stato', ''].map(function (h) { return el('th', { text: h }); }))),
       el('tbody', null, items.map(function (it) {
-        return el('tr', null, [el('td', { text: it.titolo }), el('td', { class: 'nowrap', text: C.fmtDate(it.aggiornato) }), el('td', null, badge(it.stato)), el('td', null, it.link ? el('a', { href: it.link, target: '_blank', rel: 'noopener', text: 'apri' }) : '—')]);
+        var has = it.files && it.files.length;
+        var page = has && it.files.filter(function (f) { return /\.html?$/i.test(f); })[0];
+        return el('tr', null, [
+          el('td', null, [el('strong', { text: it.titolo }), it.soloLink ? el('div', { class: 'muted small-t', text: 'solo titolo e link' }) : null]),
+          el('td', { text: it.formato || (it.soloLink ? '—' : '') }),
+          el('td', { class: 'nowrap', text: C.fmtDate(it.aggiornato || it.raccolto) }),
+          el('td', null, badge(it.stato)),
+          el('td', { class: 'nowrap' }, [
+            page ? el('button', { class: 'small', onclick: function () { previewArtifact(it, page); }, text: 'Anteprima' }) : null,
+            has ? el('button', { class: 'small ghost', onclick: function () { zipFiles(it.dir, it.files, C.slug(it.titolo, 40)).then(function (b) { download(C.fileName(it.titolo) + '.zip', b); }); }, text: 'Scarica' }) : null,
+            el('button', { class: 'small ghost', title: 'Carica la pagina o il file scaricato dal menu dell\'artifact', onclick: function () { attachArtifact(it, box); }, text: has ? 'Sostituisci' : 'Carica il file' }),
+            it.link ? el('a', { href: it.link, target: '_blank', rel: 'noopener', class: 'small-a', text: 'claude.ai' }) : null
+          ])
+        ]);
       }))
     ]));
   };
 
+  function attachArtifact(it, box) {
+    var inp = el('input', { type: 'file', accept: '.html,.htm,.zip,.docx,.pptx,.xlsx,.pdf,.md,.txt,.svg,.json,.csv' });
+    inp.onchange = async function () {
+      var f = inp.files[0];
+      if (!f) return;
+      try {
+        var files;
+        if (/\.zip$/i.test(f.name)) {
+          files = await C.readZip(window.JSZip, new Uint8Array(await f.arrayBuffer()));
+          var tops = {}; files.forEach(function (x) { tops[x.path.split('/')[0]] = 1; });
+          var keys = Object.keys(tops);
+          if (keys.length === 1 && files.every(function (x) { return x.path.indexOf('/') !== -1; })) files = files.map(function (x) { return { path: x.path.slice(keys[0].length + 1), data: x.data }; });
+          files = files.filter(function (x) { return !/(^|\/)(__MACOSX|\.DS_Store)/.test(x.path); });
+        } else files = [{ path: /\.html?$/i.test(f.name) ? 'index.html' : f.name, data: new Uint8Array(await f.arrayBuffer()) }];
+        if (!confirm('Scrivere nel vault ' + files.length + ' file per «' + it.titolo + '»?')) return;
+        var plan = await C.planAttachArtifact(clone(S.ledger), it.id, files);
+        await write(plan.writes, 'Scrinium: file caricato per l\'artifact «' + it.titolo + '»');
+        S.ledger = plan.ledger;
+        toast('Contenuto dell\'artifact salvato nel vault.');
+        show('artifact');
+      } catch (e) { toast(e.message, true); }
+    };
+    inp.click();
+  }
+
+  async function zipFiles(dir, files, folder) {
+    var zip = new window.JSZip();
+    for (var i = 0; i < files.length; i++) zip.file(folder + '/' + files[i], await S.vault.readBytes(dir + '/' + files[i]));
+    return zip.generateAsync({ type: 'blob' });
+  }
+
+  async function previewArtifact(it, page) {
+    var html = await S.vault.readText(it.dir + '/' + page);
+    var b = clear($('#dlg-body'));
+    b.appendChild(el('h3', { text: it.titolo }));
+    b.appendChild(el('p', { class: 'muted small-t', text: 'Anteprima isolata: i salvataggi e le funzioni di claude.ai della pagina qui non sono attivi.' }));
+    // isolata: script sì, ma nessun accesso a questa pagina né all'archivio del browser
+    b.appendChild(el('iframe', { class: 'preview', sandbox: 'allow-scripts', srcdoc: html || '' }));
+    $('#dlg').classList.add('wide');
+    $('#dlg').showModal();
+    $('#dlg').addEventListener('close', function () { $('#dlg').classList.remove('wide'); }, { once: true });
+  }
+
   /* ---------- Memoria */
   RENDER.memoria = async function (box) {
-    box.appendChild(head('Memoria', 'La memoria dell\'account d\'ateneo, com\'era nell\'ultima esportazione.'));
+    box.appendChild(head('Memoria', 'I file di memoria dell\'account d\'ateneo (dalla raccolta) e la memoria dell\'ultima esportazione.'));
     if (needVault(box)) return;
-    var t = await S.vault.readText('memory/export/account.md');
-    if (!t) { box.appendChild(el('p', { class: 'muted', text: 'Nessuna memoria nell\'esportazione importata. Dalla fase 2 la raccolta copierà anche i file di memoria.' })); return; }
-    var body = C.parseFrontmatter(t).body;
-    box.appendChild(el('div', { class: 'row' }, [
-      el('button', { class: 'small', onclick: function () { copy(body.replace(/^# [^\n]*\n+/, '')); }, text: 'Copia il testo' }),
-      el('span', { class: 'muted', text: 'Nell\'account personale: Settings › Your Claude, «Start import» accanto alla memoria, e incolla.' })
-    ]));
-    box.appendChild(el('div', { class: 'md card', html: C.mdToHtml(body) }));
+    var files = Object.keys(S.ledger.items).filter(function (k) { return k.indexOf('memory:') === 0 && k !== 'memory:account'; }).map(function (k) { return S.ledger.items[k]; }).filter(function (it) { return !it.rimosso; });
+    files.sort(function (a, b) { return a.titolo.localeCompare(b.titolo); });
+    var viewer = el('div', { class: 'reader' }, el('p', { class: 'muted', text: 'Scegli un file.' }));
+    var list = el('div', { class: 'list' });
+    function open(path, title, btn) {
+      list.querySelectorAll('.item.sel').forEach(function (x) { x.classList.remove('sel'); });
+      if (btn) btn.classList.add('sel');
+      S.vault.readText(path).then(function (t) {
+        clear(viewer);
+        var body = C.parseFrontmatter(t || '').body;
+        viewer.appendChild(el('div', { class: 'row end' }, el('button', { class: 'ghost small', onclick: function () { copy(body); }, text: 'Copia il testo' })));
+        viewer.appendChild(el('h3', { text: title }));
+        viewer.appendChild(el('div', { class: 'md', html: C.mdToHtml(t || '') }));
+      });
+    }
+    var exp = S.ledger.items['memory:account'];
+    if (exp) { var eb = el('button', { class: 'item' }, [el('span', { class: 'it-title', text: 'Memoria dall\'esportazione' }), el('span', { class: 'it-meta', text: C.fmtDate(exp.raccolto) })]); eb.onclick = function () { open('memory/export/account.md', 'Memoria dall\'esportazione', eb); }; list.appendChild(eb); }
+    files.forEach(function (it) {
+      var b = el('button', { class: 'item' }, [el('span', { class: 'it-title', text: it.titolo }), el('span', { class: 'it-meta', text: 'raccolto il ' + C.fmtDate(it.raccolto) })]);
+      b.onclick = function () { open(it.path, it.titolo, b); };
+      list.appendChild(b);
+    });
+    if (!exp && !files.length) { box.appendChild(el('p', { class: 'muted', text: 'Nessuna memoria nel vault: importa un\'esportazione o esegui una raccolta.' })); return; }
+    box.appendChild(el('p', { class: 'muted', text: 'Per portarla nell\'account personale: Settings › Your Claude, «Start import» accanto alla memoria, e incolla il testo. Dalla fase 3 lo farà la routine di ripristino.' }));
+    box.appendChild(el('div', { class: 'split' }, [list, viewer]));
+  };
+
+  /* ---------- Raccolta: verbali, sintesi, routine */
+  var ROUTINE_FILES = ['SKILL.md', 'scripts/raccogli.js', 'scripts/core.js', 'references/pacchetto.md'];
+  var PROMPTS = [
+    ['Prima raccolta', 'Esegui la raccolta di Scrinium con la skill scrinium-raccolta, in modalità completa, e mandami il resoconto con i mancanti.'],
+    ['Pianificazione settimanale', 'Pianifica la raccolta settimanale di Scrinium: ogni domenica sera, ora di Roma, esegui la skill scrinium-raccolta in modalità settimanale e mandami il resoconto.'],
+    ['Raccolta di un progetto (da una conversazione dentro il progetto)', 'Raccogli questo progetto per Scrinium con la skill scrinium-raccolta, in modalità progetto: istruzioni e file di conoscenza.']
+  ];
+  RENDER.raccolta = async function (box) {
+    box.appendChild(head('Raccolta', 'La raccolta automatica dall\'interno dell\'account d\'ateneo: la skill, i verbali, le sintesi delle conversazioni.'));
+    var last = S.ledger.ultimaRaccolta;
+    var routine = el('div', { class: 'card' }, [
+      el('h3', { text: 'La skill di raccolta' }),
+      el('p', { text: 'Si installa nell\'account d\'ateneo. Legge skill, artifact, memoria e conversazioni con gli strumenti di Claude e li scrive nel vault con un commit; se GitHub non è disponibile, ti consegna un pacchetto ZIP da trascinare in Importa.' })
+    ]);
+    var dl = el('button', { class: 'primary', text: 'Scarica la skill scrinium-raccolta' });
+    dl.onclick = async function () {
+      busy(dl, true, 'Preparazione…');
+      try {
+        var zip = new window.JSZip();
+        for (var i = 0; i < ROUTINE_FILES.length; i++) {
+          var r = await fetch('routines/scrinium-raccolta/' + ROUTINE_FILES[i], { cache: 'no-cache' });
+          if (!r.ok) throw new Error('file mancante: ' + ROUTINE_FILES[i]);
+          zip.file('scrinium-raccolta/' + ROUTINE_FILES[i], await r.arrayBuffer());
+        }
+        download('scrinium-raccolta.zip', await zip.generateAsync({ type: 'blob' }));
+      } catch (e) { toast(e.message, true); }
+      busy(dl, false);
+    };
+    routine.appendChild(el('div', { class: 'row' }, [dl, el('span', { class: 'muted', text: 'Nell\'account d\'ateneo: Plugins (o Customize › Skills) › Add › Upload.' })]));
+    routine.appendChild(el('p', { text: 'Poi, in una conversazione dell\'account d\'ateneo, scrivi:' }));
+    PROMPTS.forEach(function (p) {
+      routine.appendChild(el('div', { class: 'prompt' }, [el('strong', { text: p[0] }), el('div', { class: 'copybox' }, [el('pre', { class: 'pre', text: p[1] }), el('button', { class: 'small', onclick: function () { copy(p[1]); }, text: 'Copia' })])]));
+    });
+    box.appendChild(routine);
+    if (needVault(box)) return;
+
+    var verb = (await S.vault.list('harvests/')).filter(function (f) { return /\.md$/.test(f.path); }).map(function (f) { return f.path; }).sort().reverse();
+    var digests = (await S.vault.list('chats/digests/')).filter(function (f) { return /\.md$/.test(f.path); }).map(function (f) { return f.path; }).sort().reverse();
+    var list = el('div', { class: 'list' });
+    var viewer = el('div', { class: 'reader' }, el('p', { class: 'muted', text: verb.length ? 'Scegli un verbale o una sintesi.' : 'Nessuna raccolta ancora.' }));
+    function item(path, title, sub) {
+      var b = el('button', { class: 'item' }, [el('span', { class: 'it-title', text: title }), sub ? el('span', { class: 'it-meta', text: sub }) : null]);
+      b.onclick = async function () {
+        list.querySelectorAll('.item.sel').forEach(function (x) { x.classList.remove('sel'); }); b.classList.add('sel');
+        clear(viewer).appendChild(el('div', { class: 'md', html: C.mdToHtml((await S.vault.readText(path)) || '') }));
+      };
+      return b;
+    }
+    if (verb.length) list.appendChild(el('h3', { text: 'Verbali' }));
+    verb.forEach(function (p) { var n = p.split('/').pop().replace(/\.md$/, ''); list.appendChild(item(p, 'Raccolta del ' + C.fmtDate(n), n.slice(11, 13) + ':' + n.slice(13, 15))); });
+    if (digests.length) list.appendChild(el('h3', { text: 'Sintesi delle conversazioni' }));
+    digests.forEach(function (p) { list.appendChild(item(p, p.split('/').pop().replace(/\.md$/, ''), '')); });
+    box.appendChild(el('p', { class: 'muted', text: last ? 'Ultima raccolta: ' + C.fmtDate(last) + '.' : 'Nessuna raccolta ancora.' }));
+    box.appendChild(el('div', { class: 'split' }, [list, viewer]));
+    if (verb.length) list.querySelectorAll('.item')[0].click();
+  };
+
+  /* ---------- Esclusioni */
+  RENDER.esclusioni = function (box) {
+    box.appendChild(head('Esclusioni', 'Ciò che corrisponde a una regola non entra nel vault, né dalla raccolta né dall\'esportazione.'));
+    if (needVault(box)) return;
+    var rules = clone(S.rules || C.emptyRules());
+    var LAB = { per_nome: ['Per nome', 'titolo esatto di una conversazione, un progetto, una skill o un artifact'], per_link: ['Per link', 'indirizzo claude.ai'], per_etichetta: ['Per etichetta', 'testo che, se compare nel titolo, esclude (per esempio #escludi)'] };
+    var form = el('div', { class: 'cards three' });
+    var dirty = false;
+    var save = el('button', { class: 'primary', text: 'Salva le regole', disabled: true });
+    function render() {
+      clear(form);
+      Object.keys(LAB).forEach(function (k) {
+        var inp = el('input', { placeholder: LAB[k][1] });
+        var add = function () { var v = inp.value.trim(); if (!v || rules[k].indexOf(v) !== -1) return; rules[k].push(v); dirty = true; save.disabled = false; render(); };
+        inp.onkeydown = function (e) { if (e.key === 'Enter') add(); };
+        form.appendChild(el('div', { class: 'card' }, [
+          el('h3', { text: LAB[k][0] }),
+          rules[k].length ? el('ul', { class: 'chips' }, rules[k].map(function (v, i) {
+            return el('li', null, [el('span', { text: v }), el('button', { class: 'x', title: 'Togli', onclick: function () { rules[k].splice(i, 1); dirty = true; save.disabled = false; render(); }, text: '×' })]);
+          })) : el('p', { class: 'muted', text: 'Nessuna regola.' }),
+          el('div', { class: 'row' }, [inp, el('button', { class: 'small', onclick: add, text: 'Aggiungi' })])
+        ]));
+      });
+      renderHits();
+    }
+    var hits = el('div', { class: 'card' });
+    function renderHits() {
+      clear(hits).appendChild(el('h3', { text: 'Che cosa colpiscono' }));
+      var found = Object.keys(S.ledger.items).map(function (k) { return S.ledger.items[k]; }).filter(function (it) { return it.escluso || C.isExcluded(rules, { titolo: it.titolo, link: it.link }); });
+      if (!found.length) { hits.appendChild(el('p', { class: 'muted', text: 'Nessun elemento del vault corrisponde alle regole.' })); return; }
+      hits.appendChild(el('table', { class: 'tbl' }, el('tbody', null, found.map(function (it) {
+        var now = C.isExcluded(rules, { titolo: it.titolo, link: it.link });
+        return el('tr', null, [el('td', { text: it.titolo }), el('td', { text: it.tipo }), el('td', { text: now ? (it.escluso ? 'escluso: ' + it.escluso : 'sarà escluso dalla prossima importazione (' + now + '); i file già nel vault restano') : 'non più escluso: entrerà alla prossima importazione' })]);
+      }))));
+    }
+    save.onclick = async function () {
+      busy(save, true, 'Salvataggio…');
+      try {
+        await write([{ path: 'exclusions.yaml', data: C.serializeExclusions(rules) }], 'Scrinium: regole di esclusione aggiornate');
+        S.rules = clone(rules); dirty = false; toast('Regole salvate.');
+      } catch (e) { toast(e.message, true); }
+      busy(save, false); save.disabled = !dirty;
+    };
+    box.appendChild(form);
+    box.appendChild(el('div', { class: 'row' }, [save, el('span', { class: 'muted', text: 'Maiuscole e accenti non contano.' })]));
+    box.appendChild(hits);
+    render();
   };
 
   /* ---------- Impostazioni */
