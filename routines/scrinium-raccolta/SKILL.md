@@ -27,7 +27,8 @@ Scrinium custodisce in un repository privato (`PBenanti/scrinium-vault`) ciò ch
 
 ### 1. Prepara
 
-1. Trova la cartella di questa skill: `find / -maxdepth 8 -type f -path '*scrinium-raccolta/scripts/raccogli.js' 2>/dev/null | head -1`. Chiamala `SKILL_DIR` (la cartella che contiene `scripts/`).
+0. **Ambiente.** La skill va eseguita in una sessione con shell Linux (bash), `node`, `python3` e `git`: è il caso delle conversazioni su claude.ai, nel browser o nell'app. Se la shell è PowerShell o la sessione gira su un PC Windows (per esempio una sessione locale dell'app desktop, che avvisa di non trovare Git Bash), oppure se `node --version` o `git --version` non rispondono, fermati prima di toccare qualsiasi cosa e di' a Paolo di ripetere la richiesta in una nuova conversazione su claude.ai, nel browser, con lo stesso account. Non provare a installare programmi sul suo PC.
+1. Trova la cartella di questa skill: è quella indicata come «Base directory» quando la skill si carica. Se non la vedi, cercala con `find / -maxdepth 8 -type f -path '*scrinium-raccolta/scripts/raccogli.js' 2>/dev/null | head -1`. Chiamala `SKILL_DIR` (la cartella che contiene `scripts/`).
 2. Collega il vault: con lo strumento per aggiungere repository (add_repo) chiedi `PBenanti/scrinium-vault` con accesso `push`, poi clonalo come indicato dallo strumento, di norma in `/home/claude/scrinium-vault`. Se lo strumento non c'è o rifiuta, continua senza vault: alla fine userai il ripiego (passo 4).
 3. Se hai il vault, leggi lo stato: `node SKILL_DIR/scripts/raccogli.js --stato --vault <vault>`. Ti dà la data dell'ultima raccolta, le versioni degli artifact già raccolti e le regole di esclusione.
 4. Crea la cartella di raccolta `/tmp/scrinium/raccolta/` e scrivi `manifest.json` secondo `references/pacchetto.md` (`scrinium: "raccolta"`, `modalita`, `account: "ateneo"`, `sessione` con data e ora UTC, `note: []`, `mancanti: []`).

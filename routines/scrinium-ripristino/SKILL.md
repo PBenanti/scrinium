@@ -20,7 +20,8 @@ Il vault `PBenanti/scrinium-vault` contiene ciò che Paolo ha prodotto con Claud
 
 ### 1. Prepara
 
-1. Trova la cartella di questa skill: `find / -maxdepth 8 -type f -path '*scrinium-ripristino/scripts/ripristina.js' 2>/dev/null | head -1`. Chiamala `SKILL_DIR`.
+0. **Ambiente.** La skill va eseguita in una sessione con shell Linux (bash), `node`, `python3` e `git`: è il caso delle conversazioni su claude.ai, nel browser o nell'app. Se la shell è PowerShell o la sessione gira su un PC Windows (per esempio una sessione locale dell'app desktop, che avvisa di non trovare Git Bash), oppure se `node --version` o `git --version` non rispondono, fermati prima di toccare qualsiasi cosa e di' a Paolo di ripetere la richiesta in una nuova conversazione su claude.ai, nel browser, con lo stesso account. Non provare a installare programmi sul suo PC.
+1. Trova la cartella di questa skill: è quella indicata come «Base directory» quando la skill si carica. Se non la vedi, cercala con `find / -maxdepth 8 -type f -path '*scrinium-ripristino/scripts/ripristina.js' 2>/dev/null | head -1`. Chiamala `SKILL_DIR`.
 2. Collega il vault: con lo strumento per aggiungere repository (add_repo) chiedi `PBenanti/scrinium-vault` con accesso `push` e clonalo come indicato, di norma in `/home/claude/scrinium-vault`. Senza vault il ripristino non si può fare: dillo a Paolo e fermati.
 3. Registra le skill già installate: `node SKILL_DIR/scripts/ripristina.js --verifica-skill --vault <vault>`. Confronta le skill proprie di questo account con il vault e segna come allineate quelle identiche, come divergenti quelle cambiate qui.
 4. Leggi il piano: `node SKILL_DIR/scripts/ripristina.js --piano --vault <vault>`. Elenca skill, artifact con contenuto, artifact solo con titolo e link, file di memoria e progetti ancora da portare, con i percorsi.
