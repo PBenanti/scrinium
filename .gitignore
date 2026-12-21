@@ -1,0 +1,16 @@
+# Mai dati in questo repository: il vault è PBenanti/scrinium-vault (privato).
+conversations*.json
+projects*.json
+memories*.json
+users*.json
+data-*/
+*.export.zip
+/chats/
+/memory/
+/projects/
+/skills/
+/artifacts/
+ledger.json
+node_modules/
+.DS_Store
+Thumbs.db
