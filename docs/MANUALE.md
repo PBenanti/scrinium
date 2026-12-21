@@ -12,6 +12,8 @@ Questa è la versione della **fase 2**: oltre all'importazione manuale, all'arch
 
 **Repository GitHub** (consigliato, nulla da installare). Su GitHub crea un token *fine-grained* limitato al solo repository `scrinium-vault`, con il permesso «Contents: Read and write», e incollalo in Impostazioni. Scrinium controlla che il repository sia privato e che il token possa scrivere. Ogni importazione diventa un solo commit.
 
+Come creare il token: su GitHub apri Settings › Developer settings › Personal access tokens › **Fine-grained tokens** › «Generate new token». Alla voce **Repository access** scegli «Only select repositories» e seleziona `scrinium-vault`; alla voce **Repository permissions** imposta **Contents** su «Read and write». Se Scrinium risponde che il token non vede il repository, quasi sempre manca il primo passaggio: il token è rimasto sulle sole repository pubbliche.
+
 **Cartella sul computer**. Clona `scrinium-vault` con GitHub Desktop (per esempio in Documenti) e scegli quella cartella. Scrinium scrive i file; il commit e il push li fai tu con GitHub Desktop.
 
 ## La raccolta dall'account d'ateneo
