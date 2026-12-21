@@ -69,8 +69,8 @@ In **Esclusioni** stabilisci che cosa non deve entrare nel vault: per nome (tito
 ## Importare l'esportazione dell'account d'ateneo
 
 1. Nell'account d'ateneo, su claude.ai dal computer, apri **Settings › Privacy › Export data** e conferma. Se la voce manca, l'organizzazione non ha attivato «Allow members to export their own data»: va chiesto a chi amministra l'account d'ateneo.
-2. Arriva un'email con il link. Il link scade dopo 24 ore e a volte funziona una sola volta: scarica subito lo ZIP. Un'esportazione grande può arrivare in più ZIP.
-3. In **Importa** trascina lo ZIP, o tutti gli ZIP insieme. Scrinium mostra che cosa entrerebbe nel vault: conversazioni nuove, aggiornate e invariate, progetti, memoria, artifact. Nulla viene scritto finché non premi **Scrivi nel vault**.
+2. Arriva un'email con il link. Ciò che scarichi può essere l'**indice** dell'esportazione (un file `.json` che elenca altri file, per esempio `conversations-000.zip`, `memories-000.zip`, `light_metadata-000.zip`, `frames-000.zip`). Trascinalo in **Importa**: Scrinium te lo riconosce e ti mostra i link ai file veri. I link scadono dopo 24 ore e a volte funzionano una sola volta: scaricali subito, tutti.
+3. Trascina in **Importa** tutti i file scaricati insieme. Scrinium li riconosce dal contenuto e mostra che cosa entrerebbe nel vault: conversazioni nuove, aggiornate e invariate, progetti, memoria, artifact. Nulla viene scritto finché non premi **Scrivi nel vault**. Se non riconosce nulla, lo dice e ti elenca i file letti.
 4. Le importazioni successive scrivono solo ciò che è cambiato: puoi importare ogni mese l'esportazione completa senza creare doppioni.
 
 Che cosa contiene l'esportazione individuale: le conversazioni, i progetti (nome, descrizione, istruzioni e, quando ci sono, i testi dei documenti di conoscenza), la memoria, l'elenco degli artifact con titolo e link. Non contiene i file caricati come PDF o Word, il testo degli artifact e i file creati da Claude.

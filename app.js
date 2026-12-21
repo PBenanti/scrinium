@@ -147,12 +147,12 @@
         el('button', { onclick: function () { show('raccolta'); }, text: 'Apri Raccolta' })
       ]));
     }
-    var last = S.ledger.importazioni.filter(function (i) { return i.tipo === 'esportazione'; }).slice(-1)[0];
+    var last = S.ledger.importazioni.filter(function (i) { return i.tipo === 'esportazione' && i.conversazioni && (i.conversazioni.nuove + i.conversazioni.aggiornate + i.conversazioni.invariate) > 0; }).slice(-1)[0];
     var giorni = last ? Math.floor((Date.now() - Date.parse(last.data)) / 86400000) : null;
     if (!last || giorni >= 30) {
       box.appendChild(el('div', { class: 'card warn' }, [
         el('h3', { text: last ? 'Ultima esportazione ' + giorni + ' giorni fa' : 'Nessuna esportazione importata' }),
-        el('p', { text: 'Nell\'account d\'ateneo apri Settings › Privacy › «Export data». Arriva un\'email con il link: scarica lo ZIP entro 24 ore e trascinalo in Importa.' }),
+        el('p', { text: 'Nell\'account d\'ateneo apri Settings › Privacy › «Export data». Arriva un\'email con un indice: trascinalo in Importa, che ti mostra i link ai file veri da scaricare entro 24 ore; poi trascina in Importa tutti quei file insieme.' }),
         el('button', { onclick: function () { show('importa'); }, text: 'Vai a Importa' })
       ]));
     }
@@ -237,15 +237,20 @@
   async function analyze(files, out) {
     clear(out).appendChild(el('p', { class: 'muted', text: 'Lettura dei file…' }));
     var exportFiles = [], skills = [], notes = [], zipCount = 0, skillSources = [];
-    var exportZips = [], harvests = [];
+    var exportZips = [], harvests = [], manifests = [];
     for (var i = 0; i < files.length; i++) {
       var f = files[i];
       try {
-        if (/\.json$/i.test(f.name)) { exportFiles.push({ path: f.name, text: await f.text() }); continue; }
+        if (/\.jsonl?$/i.test(f.name)) {
+          var jt = await f.text();
+          var man = C.exportManifest(jt);
+          if (man) { manifests.push({ name: f.name, man: man }); continue; }
+          exportFiles.push({ path: f.name, text: jt }); continue;
+        }
         if (/\.(zip|skill)$/i.test(f.name)) {
           var entries = await C.readZip(window.JSZip, new Uint8Array(await f.arrayBuffer()));
           if (C.isHarvestPackage(entries)) { harvests.push({ name: f.name, entries: entries }); continue; }
-          if (C.isExportZip(entries)) { exportZips.push({ name: f.name, entries: entries }); zipCount++; continue; }
+          if (C.isExportZip(entries) || /^(conversations|memories|light_metadata|frames|projects)[-_]\d+\.zip$/i.test(f.name)) { exportZips.push({ name: f.name, entries: entries }); zipCount++; continue; }
           var found = C.findSkills(entries);
           if (found.length) { found.forEach(function (sk) { sk.source = f.name; }); skills = skills.concat(found); skillSources.push(f.name); continue; }
           notes.push(f.name + ': non contiene né un\'esportazione né una skill (SKILL.md).');
@@ -255,24 +260,48 @@
       } catch (e) { notes.push(f.name + ': ' + e.message); }
     }
     // più ZIP dell'esportazione: ciascuno nella sua cartella, perché i nomi si ripetono
-    exportZips.forEach(function (z, n) {
+    exportZips.forEach(function (z) {
+      var base = z.name.replace(/\.zip$/i, '');
       z.entries.forEach(function (e) {
-        if (!/\.json$/i.test(e.path)) return;
-        exportFiles.push({ path: (exportZips.length > 1 ? 'parte-' + (n + 1) + '/' : '') + e.path, text: C.decode(e.data) });
+        if (!/\.(jsonl?|md|txt)$/i.test(e.path)) return;
+        exportFiles.push({ path: base + '/' + e.path, text: C.decode(e.data) });
       });
     });
     clear(out);
     notes.forEach(function (n) { out.appendChild(el('div', { class: 'card warn' }, el('p', { text: n }))); });
+    manifests.forEach(function (m) { out.appendChild(manifestCard(m)); });
     for (var hz = 0; hz < harvests.length; hz++) await previewHarvest(harvests[hz], out);
     if (exportFiles.length) await previewExport(exportFiles, out, zipCount);
     if (skills.length) previewSkills(skills, out, skillSources.join(', ').slice(0, 140));
-    if (!exportFiles.length && !skills.length && !notes.length && !harvests.length) out.appendChild(el('p', { class: 'muted', text: 'Nessun file.' }));
+    if (!exportFiles.length && !skills.length && !notes.length && !harvests.length && !manifests.length) out.appendChild(el('p', { class: 'muted', text: 'Nessun file.' }));
+  }
+
+  /* L'esportazione arriva come indice con i link ai file veri: va scaricato ogni file. */
+  function manifestCard(m) {
+    var made = Date.parse(m.man.created_at || '');
+    var left = made ? Math.round((made + 24 * 3600 * 1000 - Date.now()) / 3600000) : null;
+    var card = el('div', { class: 'card warn' }, [
+      el('h3', { text: 'Questo è l\'indice dell\'esportazione, non i dati' }),
+      el('p', { text: 'L\'esportazione è divisa in ' + m.man.data_files.length + ' file. Scaricali tutti dai link qui sotto (devi essere collegato a claude.ai con l\'account d\'ateneo), poi trascinali qui insieme.' + (left !== null ? (left > 0 ? ' I link scadono tra circa ' + left + ' ore e a volte valgono una sola volta.' : ' I link risultano scaduti: chiedi una nuova esportazione.') : '') })
+    ]);
+    card.appendChild(el('ul', { class: 'plain' }, m.man.data_files.map(function (d) {
+      return el('li', null, [el('a', { href: d.export_url, target: '_blank', rel: 'noopener', text: d.filename || d.category }), el('span', { class: 'muted', text: ' — ' + (d.category || '') })]);
+    })));
+    return card;
   }
 
   async function previewExport(files, out, zipCount) {
     var L = clone(S.ledger);
     var plan = await C.planExportImport({ files: files }, L, { chatIndex: S.chatIndex, projectIndex: S.projIndex, exclusions: S.rules });
     var s = plan.summary;
+    if (s.vuota) {
+      out.appendChild(el('div', { class: 'card warn' }, [
+        el('h3', { text: 'Nessun contenuto riconosciuto' }),
+        el('p', { text: s.indice ? 'Hai trascinato solo l\'indice dell\'esportazione: servono i file a cui rimanda.' : 'In questi file non ho trovato conversazioni, progetti, memoria o artifact. Se sono davvero un\'esportazione di claude.ai, il formato è cambiato: segnalalo, con i nomi dei file qui sotto.' }),
+        s.nonRiconosciuti.length ? el('p', { class: 'muted', text: 'File letti: ' + s.nonRiconosciuti.join(', ') }) : null
+      ]));
+      return;
+    }
     var raw = plan.writes.filter(function (w) { return w.raw; });
     var rawSize = raw.reduce(function (a, w) { return a + w.data.length; }, 0);
     var keep = el('input', { type: 'checkbox' }); keep.checked = rawSize < 40 * 1024 * 1024;
@@ -281,7 +310,7 @@
       el('table', { class: 'tbl' }, el('tbody', null, [
         row('Conversazioni', s.totali.conversazioni + ' in tutto: ' + s.conversazioni.nuove + ' nuove, ' + s.conversazioni.aggiornate + ' aggiornate, ' + s.conversazioni.invariate + ' invariate'),
         row('Progetti', s.totali.progetti + ' in tutto: ' + s.progetti.nuovi + ' nuovi, ' + s.progetti.aggiornati + ' aggiornati, ' + s.progetti.invariati + ' invariati'),
-        row('Memoria', (s.memoria ? 'memoria dell\'account aggiornata' : 'nessuna novità') + (s.totali.memoriaProgetti ? '; memoria di ' + s.totali.memoriaProgetti + ' progetti' : '')),
+        row('Memoria', (s.memoria ? s.memoria + ' elementi nuovi o aggiornati' : 'nessuna novità') + (s.totali.fileMemoria ? ' (' + s.totali.fileMemoria + ' file)' : '') + (s.totali.memoriaProgetti ? '; memoria di ' + s.totali.memoriaProgetti + ' progetti' : '')),
         row('Artifact', s.totali.artifact ? s.totali.artifact + ' (solo titolo e link: il testo non è nell\'esportazione)' : 'nessun elenco nell\'esportazione'),
         row('File letti', s.raw.join(', ') || '—'),
         s.nonRiconosciuti.length ? row('Non riconosciuti', s.nonRiconosciuti.join(', ')) : null,
