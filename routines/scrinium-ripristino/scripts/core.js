@@ -8,7 +8,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  var VERSION = '0.3.0';
+  var VERSION = '0.3.1';
 
   /* ---------- testo */
 
@@ -174,15 +174,51 @@
   /* ---------- esportazione ufficiale di Claude */
 
   /* Ruolo del file dentro lo ZIP dell'esportazione, dal nome. */
-  function classifyExportFile(path) {
+  function classifyExportFile(path, text) {
     var base = String(path).split('/').pop().toLowerCase();
-    if (!/\.json$/.test(base)) return 'other';
+    if (!/\.jsonl?$/.test(base)) return 'other';
+    var byName = classifyByName(base, path);
+    if (byName !== 'json' || text === undefined) return byName;
+    return sniffExport(text) || 'json';
+  }
+  /* Ruolo dal contenuto: le esportazioni recenti usano nomi di file e cartelle diversi. */
+  function sniffExport(text) {
+    var h = String(text || '').slice(0, 6000);
+    if (/"data_files"\s*:/.test(h) && /"export_url"\s*:/.test(h)) return 'manifest';
+    if (/"chat_messages"\s*:/.test(h)) return 'conversations';
+    if (/"conversations_memory"\s*:|"project_memories"\s*:/.test(h)) return 'memories';
+    if (/"prompt_template"\s*:/.test(h)) return 'projects';
+    if (/"email_address"\s*:/.test(h)) return 'users';
+    return '';
+  }
+  function classifyByName(base, path) {
+    var dirs = String(path).toLowerCase().split('/').slice(0, -1).join('/');
     if (/^conversations?(\b|[-_.\d])/.test(base)) return 'conversations';
     if (/^projects?(\b|[-_.\d])/.test(base)) return 'projects';
     if (/^memor(y|ies)(\b|[-_.\d])/.test(base)) return 'memories';
     if (/^users?(\b|[-_.\d])/.test(base)) return 'users';
     if (/artifact/.test(base)) return 'artifacts';
+    if (/(^|\/)conversations?[-_\d/]/.test(dirs + '/')) return 'conversations';
+    if (/(^|\/)projects?[-_\d/]/.test(dirs + '/')) return 'projects';
     return 'json';
+  }
+
+  /* JSON, oppure JSON Lines (un oggetto per riga). */
+  function parseJsonLoose(text) {
+    try { return JSON.parse(text); } catch (e) {
+      var lines = String(text).split(/\r?\n/).filter(function (l) { return l.trim(); });
+      if (lines.length < 2) throw e;
+      return lines.map(function (l) { return JSON.parse(l); });
+    }
+  }
+
+  /* Indice dell'esportazione: un JSON con i link ai file da scaricare, non i dati. */
+  function exportManifest(text) {
+    try {
+      var j = JSON.parse(text);
+      if (j && Array.isArray(j.data_files) && j.data_files.some(function (d) { return d && d.export_url; })) return j;
+    } catch (e) { /* non è un indice */ }
+    return null;
   }
 
   function arr(x) { return Array.isArray(x) ? x : (x && typeof x === 'object' ? [x] : []); }
@@ -448,18 +484,25 @@
     var writes = [];
     var convs = [], projects = [], memories = { account: '', projects: {} }, artifacts = [];
 
+    var memFiles = [];
     input.files.forEach(function (f) {
-      var role = classifyExportFile(f.path);
-      if (role === 'other') { summary.nonRiconosciuti.push(f.path); return; }
+      var role = classifyExportFile(f.path, f.text);
+      if (role === 'other') {
+        // file di memoria in Markdown dentro l'archivio della memoria
+        var mm = /(^|\/)memor(?:y|ies)[^\/]*\/(.+\.md)$/i.exec(f.path);
+        if (mm) { memFiles.push({ path: mm[2], text: f.text }); return; }
+        summary.nonRiconosciuti.push(f.path); return;
+      }
+      if (role === 'manifest') { summary.indice = true; return; }
       var json;
-      try { json = JSON.parse(f.text); } catch (e) { summary.errori.push(f.path + ': JSON non valido'); return; }
+      try { json = parseJsonLoose(f.text); } catch (e) { summary.errori.push(f.path + ': JSON non valido'); return; }
       summary.raw.push(f.path);
       if (opts.keepRaw !== false) writes.push({ path: 'chats/exports/' + stamp + '/' + f.path.replace(/^\/+/, ''), data: f.text, raw: true });
       if (role === 'conversations') convs = convs.concat(parseConversations(json));
       else if (role === 'projects') projects = projects.concat(parseProjects(json));
       else if (role === 'memories') { var m = parseMemories(json); if (m.account) memories.account += (memories.account ? '\n\n' : '') + m.account; Object.keys(m.projects).forEach(function (k) { memories.projects[k] = m.projects[k]; }); }
       else if (role === 'artifacts') artifacts = artifacts.concat(parseArtifacts(json));
-      else if (role === 'json') { var a = parseArtifacts(json); if (a.length && /artifact|profile|link/i.test(f.path)) artifacts = artifacts.concat(a); else if (role !== 'users') summary.nonRiconosciuti.push(f.path); }
+      else if (role === 'json') { var a = parseArtifacts(json); if (a.length && /artifact|profile|link|frame/i.test(f.path)) artifacts = artifacts.concat(a); else summary.nonRiconosciuti.push(f.path); }
     });
 
     var projName = {};
@@ -526,6 +569,15 @@
       upsert(ledger, 'memory:account', { tipo: 'memory', titolo: 'Memoria dell\'account', path: 'memory/export/account.md', hashHarvest: mh }, when);
     }
 
+    // file di memoria (archivio della memoria): come quelli della raccolta
+    for (var mf = 0; mf < memFiles.length; mf++) {
+      var mkey = 'memory:' + memFiles[mf].path;
+      var mh2 = await sha256(memFiles[mf].text);
+      var prevMem = ledger.items[mkey];
+      if (!prevMem || prevMem.hashHarvest !== mh2) { writes.push({ path: 'memory/account/' + memFiles[mf].path, data: memFiles[mf].text }); summary.memoria++; }
+      upsert(ledger, mkey, { tipo: 'memory', titolo: memFiles[mf].path, path: 'memory/account/' + memFiles[mf].path, hashHarvest: mh2, rimosso: undefined }, when);
+    }
+
     // artifact: dall'esportazione arrivano solo titolo e link
     for (var k = 0; k < artifacts.length; k++) {
       var a = artifacts[k];
@@ -552,10 +604,12 @@
     projIndex.sort(function (a, b) { return String(b.updated).localeCompare(String(a.updated)); });
     writes.push({ path: 'projects/index.json', data: JSON.stringify(projIndex, null, 1) });
 
+    summary.vuota = !convs.length && !projects.length && !artifacts.length && !memories.account && !Object.keys(memories.projects).length && !memFiles.length;
+    if (summary.vuota) return { writes: [], summary: summary, ledger: ledger, conversations: [], projects: [] };
     ledger.aggiornato = when;
     ledger.importazioni.push({ data: when, tipo: 'esportazione', file: summary.raw.slice(), conversazioni: summary.conversazioni, progetti: summary.progetti, artifact: artifacts.length });
     writes.push({ path: 'ledger.json', data: JSON.stringify(ledger, null, 1) });
-    summary.totali = { conversazioni: convs.length, progetti: projects.length, artifact: artifacts.length, memoriaProgetti: Object.keys(memories.projects).length };
+    summary.totali = { conversazioni: convs.length, progetti: projects.length, artifact: artifacts.length, memoriaProgetti: Object.keys(memories.projects).length, fileMemoria: memFiles.length };
     return { writes: writes, summary: summary, ledger: ledger, conversations: convs, projects: projects };
   }
 
@@ -1053,7 +1107,13 @@
   }
 
   function isExportZip(files) {
-    return files.some(function (f) { var r = classifyExportFile(f.path); return r === 'conversations' || r === 'projects' || r === 'users' || r === 'memories'; });
+    return files.some(function (f) {
+      var name = f.path.split('/').pop().toLowerCase();
+      if (!/\.jsonl?$/.test(name)) return false;
+      var head = typeof f.data === 'string' ? f.data.slice(0, 6000) : new TextDecoder('utf-8').decode(f.data.subarray(0, 6000));
+      var r = classifyExportFile(f.path, head);
+      return r === 'conversations' || r === 'projects' || r === 'users' || r === 'memories';
+    });
   }
 
   function decode(data) { return typeof data === 'string' ? data : new TextDecoder('utf-8').decode(data); }
@@ -1116,7 +1176,7 @@
     slug: slug, fileName: fileName, day: day, fmtDate: fmtDate,
     frontmatter: frontmatter, parseFrontmatter: parseFrontmatter,
     sha256: sha256, hashFiles: hashFiles,
-    classifyExportFile: classifyExportFile, parseConversations: parseConversations, parseProjects: parseProjects,
+    classifyExportFile: classifyExportFile, sniffExport: sniffExport, parseJsonLoose: parseJsonLoose, exportManifest: exportManifest, parseConversations: parseConversations, parseProjects: parseProjects,
     parseMemories: parseMemories, parseArtifacts: parseArtifacts,
     renderConversationMd: renderConversationMd, conversationPlain: conversationPlain, conversationPath: conversationPath, firstHumanLine: firstHumanLine,
     newLedger: newLedger, parseLedger: parseLedger, stateOf: stateOf, upsert: upsert, markRestored: markRestored, counts: counts,
