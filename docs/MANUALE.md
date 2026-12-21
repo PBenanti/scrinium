@@ -2,7 +2,7 @@
 
 Scrinium custodisce in un archivio tuo, il vault privato `scrinium-vault`, ciò che produci con Claude nell'account d'ateneo, e ti aiuta a ricrearlo nell'account personale. Il vault è fatto di file semplici: Markdown, JSON e le cartelle delle skill, leggibili anche con Obsidian.
 
-Questa è la versione della **fase 2**: oltre all'importazione manuale, all'archivio, alle skill e alla ricreazione dei progetti, c'è la **raccolta** automatica dall'interno dell'account d'ateneo.
+Questa è la versione della **fase 3**: oltre all'importazione, all'archivio e alla **raccolta** automatica dall'account d'ateneo, c'è il **ripristino** nell'account personale.
 
 ## Per cominciare
 
@@ -38,6 +38,27 @@ Che cosa entra nel vault a ogni raccolta:
 | Progetti | Istruzioni e file di conoscenza, con la raccolta di un progetto |
 
 Ogni raccolta lascia un **verbale** nella sezione **Raccolta**, con i **mancanti**: ciò che non è stato possibile copiare e va completato a mano. Se GitHub non è disponibile, Claude consegna un **pacchetto di raccolta** ZIP: trascinalo in **Importa**.
+
+## Il ripristino nell'account personale
+
+Il ripristino è la skill `scrinium-ripristino`, da installare nell'account **personale**. Porta lì ciò che la raccolta ha messo nel vault e registra nel vault che cosa è stato portato.
+
+1. In **Ripristino** premi **Scarica la skill scrinium-ripristino** e caricala nell'account personale: Plugins (o Customize › Skills) › Add › Upload.
+2. In una conversazione dell'account personale incolla il messaggio **Ripristino**. La prima volta Claude chiede di collegare `scrinium-vault`.
+3. Claude ti mostra il piano e chiede una conferma, poi porta ogni elemento come descritto qui sotto.
+4. Alla fine aggiorna il vault e ti dà il resoconto con i link nuovi.
+
+| Contenuto | Che cosa fa il ripristino |
+| --- | --- |
+| Skill | Ti consegna i file `.skill`, da salvare dalla scheda del file o da caricare in Plugins; alla volta successiva le riconosce installate e le segna da sé |
+| Pagine | Le ripubblica come artifact privati dell'account personale |
+| Documenti | Li importa come documenti Docs, con titoli, elenchi e tabelle |
+| Memoria | Scrive i file che mancano e unisce quelli che esistono già, senza togliere nulla |
+| Progetti | Te li elenca e ti rimanda a **Progetti › Ricrea** |
+
+La sezione **Ripristino** della console mostra in ogni momento che cosa resta da portare. Per gli artifact che hai rifatto a mano c'è **Segna come portato**, con il link nuovo. Una skill che nell'account personale è stata cambiata risulta **divergente**: la skill di ripristino ti chiede quale versione tenere invece di sovrascriverla.
+
+Il messaggio **Solo verifica** fa il controllo senza portare nulla.
 
 ## Esclusioni
 
@@ -92,6 +113,7 @@ La sezione **Artifact** elenca tutti gli artifact: dall'esportazione arrivano ti
 | da aggiornare | è cambiato nell'account d'ateneo dopo l'ultimo passaggio |
 | escluso | colpito da una regola di esclusione: non entra nel vault |
 | rimosso | tolto dall'account d'ateneo (file di memoria) |
+| divergente | cambiato nell'account personale dopo l'ultimo passaggio: va scelto quale versione tenere |
 
 ## Riservatezza
 
@@ -102,5 +124,4 @@ La sezione **Artifact** elenca tutti gli artifact: dall'esportazione arrivano ti
 
 ## Prossime fasi
 
-- **Fase 3, ripristino**: una skill nell'account personale che ripubblica gli artifact, propone le skill e aggiorna la memoria.
 - **Fase 4**: banco di prova delle skill, preset per LM Studio, ponte con Obsidian e Socius.

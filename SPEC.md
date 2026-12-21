@@ -1,6 +1,6 @@
 # Scrinium — documento di progetto
 
-*Archivio e ponte tra l'account Claude d'ateneo e l'account Claude personale. Versione 0.3, 21 dicembre 2026. Da collocare come `SPEC.md` nel repository `PBenanti/scrinium` e da consegnare a Claude Code (modello Claude Fable 5.2) per lo sviluppo.*
+*Archivio e ponte tra l'account Claude d'ateneo e l'account Claude personale. Versione 0.4, 21 dicembre 2026. Da collocare come `SPEC.md` nel repository `PBenanti/scrinium` e da consegnare a Claude Code (modello Claude Fable 5.2) per lo sviluppo.*
 
 Il nome viene dallo *scrinium*, la cassetta cilindrica in cui si custodivano i rotoli e, per estensione, l'ufficio della cancelleria imperiale che conservava gli atti. Alternativa possibile: *Traditio*.
 
@@ -95,10 +95,10 @@ Sono due skill, con il codice nel repository pubblico `scrinium` (`routines/`, n
 
 **Ripristino** (skill `scrinium-ripristino`, installata nell'account personale). Si avvia su richiesta («ripristina da Scrinium»). Passi:
 
-1. legge il ledger e mostra l'elenco degli elementi in stato *da ripristinare*;
-2. **skill**: per ciascuna presenta la scheda di proposta (o il pacchetto `.skill` se contiene più file), che salvi con un clic;
+1. riconosce le skill già installate nell'account personale confrontandone le impronte con il vault, poi mostra il piano e chiede una conferma;
+2. **skill**: consegna i pacchetti `.skill`, che Paolo salva; alla volta successiva le trova installate e le segna da sé; quelle cambiate nell'account personale (divergenti) non le sovrascrive senza chiedere;
 3. **artifact HTML**: li ripubblica come nuovi artifact privati e registra nel ledger la corrispondenza tra link d'ateneo e link personale;
-4. **artifact tipizzati**: li ricrea dal file esportato, dichiarando ciò che si perde;
+4. **documenti Docs**: li importa dal `.docx` come documenti Docs, senza riscriverne il testo; gli altri tipi restano manuali;
 5. **memoria**: unisce i file del vault con quelli dell'account personale senza sovrascrivere ciò che esiste solo lì, nel rispetto delle regole di riservatezza della memoria;
 6. **progetti**: genera per ciascuno una scheda-guida (nome, istruzioni pronte da incollare, file di conoscenza da caricare con il loro percorso su OneDrive);
 7. aggiorna il ledger e fa commit.
@@ -171,7 +171,7 @@ Ogni fase termina con una verifica tua prima di passare alla successiva.
 | **0. Verifiche** (tu, 15 minuti) | Nell'account d'ateneo: esiste Settings › Privacy › «Export data»? GitHub è collegabile? Le attività pianificate sono disponibili? Già verificati: policy d'ateneo (consente anche i dati degli studenti) ed email personale dell'account personale | Le risposte annotate nel README del vault |
 | **1. Vault, importazione e ricreazione dei progetti** | Struttura del vault, console con importazione dell'esportazione ZIP e delle skill, ricerca, viste Quadro, Importa, Conversazioni, Progetti (con la funzione «Ricrea»), Skill, Artifact, Memoria, Guida | Un'esportazione reale importata e cercabile; un progetto ricreato con il pacchetto e la procedura guidata; le skill presenti con hash |
 | **2. Raccolta** | Skill `scrinium-raccolta` con `raccogli.js`, ledger, esclusioni (anche per l'esportazione), verbale con i mancanti, pacchetto ZIP di ripiego; nella console Raccolta, Esclusioni, anteprima e caricamento degli artifact | Una raccolta completa senza intervento, con verbale leggibile ed esclusioni rispettate |
-| **3. Ripristino** | Skill `scrinium-ripristino`, schede progetto, tabella dei link, viste Artifact, Progetti, Memoria | Tre skill, cinque artifact HTML e un progetto ricreati nell'account personale; ledger `allineato` |
+| **3. Ripristino** | Skill `scrinium-ripristino` con `ripristina.js` (piano, verifica delle skill installate, pacchetti `.skill`, marcature), vista Ripristino nella console, stato `divergente` | Tre skill, cinque artifact HTML e un progetto ricreati nell'account personale; ledger `allineato` |
 | **4. Altre cose** | Banco di prova delle skill, esportazione LM Studio, ponte Obsidian/Socius, libreria di prompt | Un preset LM Studio funzionante per humaniser-universal-it |
 
 ## 11. Rischi e avvertenze
